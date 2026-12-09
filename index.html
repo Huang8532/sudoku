@@ -1,0 +1,2665 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>数独 · 离线版</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232563eb'/%3E%3Cg fill='white'%3E%3Crect x='7' y='7' width='4.6' height='4.6' rx='1'/%3E%3Crect x='13.7' y='7' width='4.6' height='4.6' rx='1'/%3E%3Crect x='20.4' y='7' width='4.6' height='4.6' rx='1'/%3E%3Crect x='7' y='13.7' width='4.6' height='4.6' rx='1'/%3E%3Crect x='13.7' y='13.7' width='4.6' height='4.6' rx='1'/%3E%3Crect x='20.4' y='13.7' width='4.6' height='4.6' rx='1'/%3E%3Crect x='7' y='20.4' width='4.6' height='4.6' rx='1'/%3E%3Crect x='13.7' y='20.4' width='4.6' height='4.6' rx='1'/%3E%3Crect x='20.4' y='20.4' width='4.6' height='4.6' rx='1'/%3E%3C/g%3E%3C/svg%3E">
+<script>
+(function () {
+  try {
+    var raw = localStorage.getItem('sudoku.offline.v1');
+    var s = raw ? JSON.parse(raw) : null;
+    if (s && s.settings && (s.settings.theme === 'dark' || s.settings.theme === 'light')) {
+      document.documentElement.dataset.theme = s.settings.theme;
+    }
+  } catch (e) {}
+})();
+</script>
+<style>/* ---------- tokens ---------- */
+:root {
+  --bg: #f2f5fb;
+  --bg-glow: #e4edff;
+  --surface: #ffffff;
+  --surface-2: #f6f8fd;
+  --text: #16233a;
+  --muted: #6b7b93;
+  --faint: #9aa8bc;
+  --line: #e3e9f3;
+  --line-strong: #cfd9e9;
+  --grid: #2a3a55;
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --accent-weak: #e9f0ff;
+  --accent-ring: rgba(37, 99, 235, 0.26);
+  --given: #17243b;
+  --user: #2563eb;
+  --note: #7b8aa2;
+  --error: #e5484d;
+  --error-weak: #fdeeee;
+  --sel: #cfe0ff;
+  --peer: #eef4ff;
+  --same: #dce9ff;
+  --shadow: 0 12px 32px rgba(22, 42, 80, 0.08);
+  --shadow-lg: 0 30px 80px rgba(8, 15, 30, 0.28);
+  --radius: 16px;
+}
+
+html[data-theme="dark"] {
+  --bg: #0d121b;
+  --bg-glow: #101b2d;
+  --surface: #151d2a;
+  --surface-2: #1a2434;
+  --text: #e8eef8;
+  --muted: #93a2ba;
+  --faint: #6c7c95;
+  --line: #243044;
+  --line-strong: #334258;
+  --grid: #7c90ad;
+  --accent: #5b8cff;
+  --accent-hover: #7aa2ff;
+  --accent-weak: #1b2a47;
+  --accent-ring: rgba(91, 140, 255, 0.4);
+  --given: #eaf0fa;
+  --user: #7aa2ff;
+  --note: #8b9bb4;
+  --error: #ff6b70;
+  --error-weak: #351d23;
+  --sel: #24406e;
+  --peer: #1a2435;
+  --same: #203252;
+  --shadow: 0 12px 32px rgba(0, 0, 0, 0.38);
+  --shadow-lg: 0 30px 80px rgba(0, 0, 0, 0.55);
+}
+
+/* ---------- base ---------- */
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+html, body { min-height: 100%; }
+body {
+  margin: 0;
+  color: var(--text);
+  background:
+    radial-gradient(900px 480px at 50% -12%, var(--bg-glow), transparent 70%),
+    var(--bg);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei",
+    "PingFang SC", "Noto Sans SC", "Hiragino Sans GB", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+body.modal-open { overflow: hidden; }
+button { font: inherit; color: inherit; -webkit-tap-highlight-color: transparent; }
+h2, h3, p { margin: 0; }
+[hidden] { display: none !important; }
+.sprite { display: none; }
+
+.icon { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.icon.tiny { width: 13px; height: 13px; stroke-width: 2.2; }
+.brand-logo { width: 34px; height: 34px; color: var(--accent); flex: none; }
+
+kbd {
+  font-family: inherit;
+  font-size: 10.5px;
+  line-height: 1;
+  padding: 3px 5px;
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: var(--surface-2);
+  color: var(--faint);
+  font-weight: 600;
+}
+
+/* ---------- topbar ---------- */
+.topbar {
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 18px 24px 6px;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  flex-wrap: wrap;
+}
+.brand { display: flex; align-items: center; gap: 9px; }
+.brand-name { font-size: 20px; font-weight: 800; letter-spacing: 0.5px; }
+.brand-tag {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: var(--accent);
+  background: var(--accent-weak);
+  padding: 3px 6px;
+  border-radius: 6px;
+  transform: translateY(1px);
+}
+.diffs {
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 2px 6px rgba(22, 42, 80, 0.03);
+  order: 2;
+}
+.diff-tab {
+  border: 0;
+  background: transparent;
+  padding: 7px 15px;
+  border-radius: 9px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+  white-space: nowrap;
+}
+.diff-tab:hover { color: var(--text); background: var(--surface-2); }
+.diff-tab.active { color: var(--accent); background: var(--accent-weak); }
+.top-actions { margin-left: auto; display: flex; align-items: center; gap: 10px; order: 3; }
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 40px;
+  padding: 0 15px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s, border-color 0.15s, color 0.15s, transform 0.08s, box-shadow 0.15s;
+  text-decoration: none;
+}
+.btn:active { transform: translateY(1px); }
+.btn.primary {
+  background: var(--accent);
+  color: #fff;
+  box-shadow: 0 6px 16px var(--accent-ring);
+}
+.btn.primary:hover { background: var(--accent-hover); }
+.btn.ghost {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--text);
+}
+.btn.ghost:hover { border-color: var(--line-strong); background: var(--surface-2); }
+.btn.soft { background: var(--accent-weak); color: var(--accent); }
+.btn.soft:hover { background: var(--accent-weak); filter: brightness(0.97); }
+.btn.danger { color: var(--error); border-color: color-mix(in srgb, var(--error) 35%, transparent); background: transparent; }
+.btn.danger:hover { background: var(--error-weak); }
+.btn.block { width: 100%; }
+.btn .icon { width: 17px; height: 17px; }
+
+.icon-btn {
+  width: 38px;
+  height: 38px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+  flex: none;
+}
+.icon-btn:hover { background: var(--surface-2); color: var(--text); }
+.icon-btn.small { width: 32px; height: 32px; border-radius: 9px; }
+
+/* ---------- layout ---------- */
+.layout {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 14px 24px calc(44px + env(safe-area-inset-bottom));
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 30px;
+}
+.play {
+  flex: 0 0 auto;
+  width: min(600px, max(340px, calc(100vh - 320px)), calc(100vw - 420px));
+  width: min(600px, max(340px, calc(100dvh - 320px)), calc(100vw - 420px));
+  max-width: 600px;
+  margin: 0;
+  --cell: 56px;
+}
+.side { flex: 0 0 300px; display: flex; flex-direction: column; gap: 14px; padding-top: 2px; }
+
+.play-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+  margin-bottom: 10px;
+}
+.play-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.chip {
+  background: var(--accent-weak);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 700;
+  padding: 6px 13px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.sub { font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.timer-wrap { display: flex; align-items: center; gap: 8px; }
+.timer-icon { width: 17px; height: 17px; color: var(--faint); }
+.timer {
+  font-size: 27px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.timer.paused { color: var(--faint); }
+
+/* ---------- board ---------- */
+.board-shell {
+  position: relative;
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  isolation: isolate;
+}
+.board {
+  display: grid;
+  grid-template-columns: repeat(9, 1fr);
+  grid-template-rows: repeat(9, 1fr);
+  aspect-ratio: 1 / 1;
+  border: 2px solid var(--grid);
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--surface);
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.cell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  cursor: pointer;
+  transition: background 0.09s ease;
+  min-width: 0;
+  min-height: 0;
+  background: var(--surface);
+}
+.cell:nth-child(9n) { border-right: 0; }
+.cell:nth-child(n + 73) { border-bottom: 0; }
+.cell[data-c="2"], .cell[data-c="5"] { border-right: 2px solid var(--grid); }
+.cell[data-r="2"], .cell[data-r="5"] { border-bottom: 2px solid var(--grid); }
+@media (hover: hover) {
+  .cell:hover { background: var(--surface-2); }
+}
+.cell.peer { background: var(--peer); }
+.cell.same { background: var(--same); }
+.cell.sel {
+  background: var(--sel);
+  box-shadow: inset 0 0 0 2.5px var(--accent);
+  z-index: 1;
+}
+.cell .val {
+  font-size: calc(var(--cell) * 0.53);
+  line-height: 1;
+  font-weight: 500;
+  color: var(--user);
+  font-variant-numeric: tabular-nums;
+  transform: translateY(-1px);
+}
+.cell.given .val { color: var(--given); font-weight: 700; }
+.cell.conflict .val, .cell.wrong .val { color: var(--error); }
+.cell.wrong { background: var(--error-weak); }
+.cell.wrong.sel { background: var(--error-weak); }
+.cell.pop .val { animation: cellPop 0.3s ease; }
+.notes {
+  position: absolute;
+  inset: 2px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  pointer-events: none;
+}
+.notes span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: calc(var(--cell) * 0.19);
+  line-height: 1;
+  color: var(--note);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.board-cover {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.86);
+  background: color-mix(in srgb, var(--surface) 74%, transparent);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  animation: fade 0.15s ease;
+}
+html[data-theme="dark"] .board-cover {
+  background: rgba(21, 29, 42, 0.86);
+  background: color-mix(in srgb, var(--surface) 74%, transparent);
+}
+.cover-card { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 20px; }
+.cover-icon {
+  width: 46px; height: 46px; border-radius: 14px;
+  display: grid; place-items: center;
+  background: var(--accent-weak); color: var(--accent);
+  margin-bottom: 8px;
+}
+.cover-icon .icon { width: 22px; height: 22px; }
+.cover-title { font-size: 19px; font-weight: 700; }
+.cover-time { font-size: 24px; font-weight: 700; letter-spacing: 0.5px; font-variant-numeric: tabular-nums; }
+.cover-sub { font-size: 12.5px; color: var(--muted); margin: 2px 0 14px; }
+
+/* ---------- numpad ---------- */
+.numpad {
+  display: grid;
+  grid-template-columns: repeat(9, 1fr);
+  gap: 7px;
+  margin-top: 12px;
+}
+.num {
+  position: relative;
+  height: clamp(46px, calc(var(--cell) * 1.02), 60px);
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  transition: border-color 0.12s, background 0.12s, transform 0.08s;
+  padding: 0;
+}
+.num:hover { border-color: var(--accent); background: var(--surface-2); }
+.num:active { transform: translateY(1px); }
+.num .d { font-size: 22px; font-weight: 600; line-height: 1; }
+.num .n { font-size: 10px; color: var(--faint); line-height: 1; font-variant-numeric: tabular-nums; }
+.num:disabled { opacity: 0.32; cursor: default; transform: none; }
+.num:disabled:hover { border-color: var(--line); background: var(--surface); }
+.num.done .d { color: var(--faint); }
+
+/* ---------- tools ---------- */
+.tools {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-top: 10px;
+}
+.tool {
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.12s;
+  padding: 0 8px;
+}
+.tool:hover { border-color: var(--line-strong); color: var(--text); background: var(--surface-2); }
+.tool .icon { width: 17px; height: 17px; }
+.tool kbd { margin-left: 2px; }
+.tool.active {
+  background: var(--accent-weak);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  color: var(--accent);
+}
+.tool.active kbd { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 30%, transparent); background: transparent; }
+.tool:disabled { opacity: 0.4; cursor: default; }
+
+/* ---------- side cards ---------- */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 16px 17px;
+  box-shadow: 0 4px 14px rgba(22, 42, 80, 0.035);
+}
+.card-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.card-label { font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: 0.3px; }
+.link {
+  border: 0; background: none; color: var(--accent);
+  font-size: 12px; font-weight: 600; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 1px; padding: 2px;
+  border-radius: 6px;
+}
+.link:hover { background: var(--accent-weak); }
+.best-time {
+  font-size: 38px;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+  line-height: 1.15;
+  margin-top: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.best-time.empty { font-size: 24px; font-weight: 600; color: var(--faint); letter-spacing: 0; padding: 7px 0 4px; }
+.best-sub { font-size: 11.5px; color: var(--faint); margin-top: 2px; }
+.mini-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 13px;
+  border-top: 1px solid var(--line);
+}
+.mini-grid b { display: block; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.mini-grid span { font-size: 10.5px; color: var(--faint); }
+.badge {
+  font-size: 10.5px; font-weight: 700; color: var(--accent);
+  background: var(--accent-weak); padding: 3px 7px; border-radius: 6px;
+}
+.daily-line { font-size: 15px; font-weight: 700; margin-top: 10px; }
+.daily-state { font-size: 12px; color: var(--muted); margin: 3px 0 12px; }
+.keys { display: grid; grid-template-columns: 1fr 1fr; gap: 9px 10px; margin-top: 12px; font-size: 11.5px; color: var(--muted); }
+.keys span { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+
+/* ---------- modals ---------- */
+.modal {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 22px;
+  background: rgba(9, 17, 31, 0.46);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+  animation: fade 0.15s ease;
+  overflow-y: auto;
+}
+.modal-card {
+  width: min(100%, 470px);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 26px;
+  box-shadow: var(--shadow-lg);
+  animation: popIn 0.2s cubic-bezier(0.2, 0.9, 0.3, 1.1);
+  max-height: calc(100dvh - 44px);
+  overflow-y: auto;
+}
+.modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+.modal-head h2 { font-size: 20px; font-weight: 800; letter-spacing: 0.2px; }
+.modal-head p { font-size: 12.5px; color: var(--muted); margin-top: 4px; }
+.modal-actions { display: flex; gap: 10px; margin-top: 22px; }
+.modal-actions .btn { flex: 1; }
+.modal-actions.split { margin-top: 18px; }
+
+.win-card { width: min(100%, 400px); text-align: center; padding: 30px 26px 26px; position: relative; }
+.win-close { position: absolute; top: 12px; right: 12px; }
+.trophy-ring {
+  width: 68px; height: 68px; border-radius: 50%;
+  display: grid; place-items: center; margin: 0 auto 14px;
+  background: var(--accent-weak); color: var(--accent);
+  box-shadow: 0 0 0 8px color-mix(in srgb, var(--accent-weak) 55%, transparent);
+}
+.trophy-ring .icon { width: 32px; height: 32px; stroke-width: 1.6; }
+.win-card h2 { font-size: 25px; font-weight: 800; }
+.win-meta {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  margin-top: 8px; font-size: 15px; font-weight: 600; color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.win-meta i { width: 3px; height: 3px; border-radius: 50%; background: var(--line-strong); }
+.win-tag {
+  display: inline-block; margin-top: 14px; padding: 6px 13px;
+  border-radius: 999px; background: var(--accent-weak); color: var(--accent);
+  font-size: 12.5px; font-weight: 700;
+}
+.win-tag.plain { background: var(--surface-2); color: var(--muted); }
+
+/* ---------- calendar ---------- */
+.cal-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 4px 0 12px; }
+.cal-label { font-size: 15.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.cal-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; font-size: 11.5px; color: var(--faint); padding: 0 2px 5px; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.cal-day {
+  position: relative;
+  height: 52px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text);
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+  transition: background 0.12s, border-color 0.12s;
+  padding: 0;
+}
+.cal-day:hover { background: var(--surface-2); }
+.cal-day.empty { pointer-events: none; }
+.cal-day.future { color: var(--faint); opacity: 0.5; cursor: default; pointer-events: none; }
+.cal-day.today { border-color: var(--accent); color: var(--accent); font-weight: 700; }
+.cal-day.done { background: var(--accent-weak); color: var(--accent); font-weight: 700; }
+.cal-day .t { font-size: 9.5px; font-weight: 600; opacity: 0.8; line-height: 1; }
+.cal-day .mark { position: absolute; top: 6px; right: 7px; font-size: 9px; }
+.cal-legend { display: flex; gap: 16px; align-items: center; margin-top: 16px; font-size: 11.5px; color: var(--muted); }
+.cal-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.dot.today { border: 1.5px solid var(--accent); }
+.dot.done { background: var(--accent); }
+.dot.playable { background: var(--line-strong); }
+
+/* ---------- stats ---------- */
+.stat-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.stat-table th {
+  text-align: left; font-size: 11.5px; font-weight: 600; color: var(--faint);
+  padding: 6px 8px; border-bottom: 1px solid var(--line);
+}
+.stat-table td { padding: 8px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.stat-table tr:last-child td { border-bottom: 0; }
+.stat-table td:nth-child(2), .stat-table td:nth-child(4) { font-weight: 600; }
+.sub-title { font-size: 12px; font-weight: 600; color: var(--faint); margin: 18px 0 8px; }
+.history { max-height: 190px; overflow-y: auto; display: flex; flex-direction: column; }
+.history-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  font-size: 12.5px; padding: 8px 2px; border-bottom: 1px solid var(--line);
+  color: var(--muted);
+}
+.history-row:last-child { border-bottom: 0; }
+.history-row b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.history-empty { font-size: 12.5px; color: var(--faint); padding: 12px 0; }
+.tag-mini { font-size: 10px; padding: 2px 5px; border-radius: 4px; background: var(--surface-2); color: var(--faint); margin-left: 5px; }
+
+/* ---------- settings ---------- */
+.setting-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 18px;
+  padding: 13px 0; border-top: 1px solid var(--line);
+}
+.setting-row:first-of-type { border-top: 0; padding-top: 2px; }
+.setting-name { font-size: 14px; font-weight: 600; }
+.setting-desc { font-size: 11.5px; color: var(--muted); margin-top: 3px; line-height: 1.45; }
+.switch { position: relative; width: 44px; height: 26px; flex: none; cursor: pointer; }
+.switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+.switch span {
+  position: absolute; inset: 0; border-radius: 999px;
+  background: var(--line-strong); transition: background 0.18s;
+}
+.switch span::after {
+  content: ""; position: absolute; top: 3px; left: 3px;
+  width: 20px; height: 20px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  transition: transform 0.18s;
+}
+.switch input:checked + span { background: var(--accent); }
+.switch input:checked + span::after { transform: translateX(18px); }
+.switch input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.seg { display: flex; gap: 2px; padding: 3px; background: var(--surface-2); border-radius: 10px; flex: none; }
+.seg button {
+  border: 0; background: transparent; padding: 6px 11px; border-radius: 8px;
+  font-size: 12px; font-weight: 600; color: var(--muted); cursor: pointer;
+}
+.seg button.active { background: var(--surface); color: var(--accent); box-shadow: 0 1px 4px rgba(22, 42, 80, 0.1); }
+
+.data-box { margin-top: 18px; padding: 14px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); }
+.data-title { font-size: 12px; font-weight: 600; color: var(--faint); margin-bottom: 10px; }
+.data-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.data-actions .btn { height: 34px; font-size: 12px; padding: 0 11px; }
+.data-actions .btn .icon { width: 15px; height: 15px; }
+.tiny-note { font-size: 10.5px; color: var(--faint); line-height: 1.5; margin-top: 10px; }
+.version { text-align: center; font-size: 10.5px; color: var(--faint); margin-top: 18px; }
+
+/* ---------- misc ---------- */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(30px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 90;
+  background: #17243b;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 10px 18px;
+  border-radius: 999px;
+  box-shadow: 0 10px 30px rgba(8, 15, 30, 0.3);
+  animation: toastIn 0.2s ease;
+  max-width: calc(100vw - 32px);
+  text-align: center;
+}
+html[data-theme="dark"] .toast { background: #e8eef8; color: #16233a; }
+html[data-theme="dark"] .modal { background: rgba(0, 0, 0, 0.62); }
+html[data-theme="dark"] .modal-card { background: #1b2536; border-color: #2e3d55; }
+html[data-theme="dark"] .modal-card .seg button.active { background: #223047; }
+html[data-theme="dark"] .cal-week { color: var(--muted); }
+.fatal {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 200;
+  background: var(--error); color: #fff; font-size: 13px;
+  padding: 10px 16px; text-align: center;
+}
+
+/* ---------- PWA install hint (iOS Safari) ---------- */
+.install-hint {
+  position: fixed;
+  z-index: 75;
+  left: 50%;
+  bottom: calc(14px + env(safe-area-inset-bottom));
+  width: calc(100% - 28px);
+  max-width: 430px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 10px 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: 0 18px 44px rgba(10, 20, 40, 0.22);
+  transform: translate(-50%, 16px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+.install-hint.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+.install-icon {
+  width: 38px; height: 38px; flex: none; border-radius: 11px;
+  background: var(--accent-weak); color: var(--accent);
+  display: grid; place-items: center;
+}
+.install-icon svg { width: 20px; height: 20px; }
+.install-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.install-copy b { font-size: 13px; font-weight: 700; }
+.install-copy span { font-size: 11.5px; color: var(--muted); line-height: 1.35; }
+.install-close {
+  width: 30px; height: 30px; flex: none;
+  border: 0; background: transparent; color: var(--faint);
+  border-radius: 8px; font-size: 18px; line-height: 1; cursor: pointer;
+}
+.install-close:hover { background: var(--surface-2); color: var(--text); }
+
+@keyframes cellPop { 0% { transform: scale(0.72) translateY(-1px); } 60% { transform: scale(1.08) translateY(-1px); } 100% { transform: scale(1) translateY(-1px); } }
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes popIn { from { opacity: 0; transform: translateY(8px) scale(0.985); } to { opacity: 1; transform: none; } }
+@keyframes toastIn { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+
+/* ---------- responsive ---------- */
+@media (max-width: 1120px), (max-height: 820px) {
+  .tool kbd { display: none; }
+}
+
+@media (max-width: 980px) {
+  .topbar { padding: 14px 18px 4px; gap: 12px; }
+  .layout { display: block; padding: 10px 18px calc(40px + env(safe-area-inset-bottom)); }
+  .play { width: 100%; max-width: 600px; margin: 0 auto; }
+  .side { max-width: 600px; width: 100%; margin: 18px auto 0; }
+  .top-actions { order: 1; }
+  .diffs { order: 3; width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .diffs::-webkit-scrollbar { display: none; }
+  .diff-tab { flex: 1; padding: 8px 6px; }
+}
+
+@media (display-mode: standalone) {
+  body { overscroll-behavior-y: none; }
+}
+
+@media (max-width: 620px) {
+  .topbar { padding: 12px 14px 2px; }
+  .layout { padding: 6px 14px 34px; }
+  .top-actions .btn.ghost span { display: none; }
+  .top-actions .btn.ghost { padding: 0 10px; }
+  .brand-tag { display: none; }
+  .timer { font-size: 23px; }
+  .num .d { font-size: 20px; }
+  .tool kbd { display: none; }
+  .tool { font-size: 12.5px; }
+  .modal { padding: 14px; }
+  .modal-card { padding: 20px; border-radius: 16px; }
+  .cal-day { height: 46px; font-size: 12.5px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
+}
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#f2f5fb" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0d121b" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="数独">
+<meta name="format-detection" content="telephone=no">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
+
+</head>
+<body>
+
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 1.8"/></symbol>
+  <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M8 3.5v3M16 3.5v3M3.5 10h17"/><path d="M8 14h.01M12 14h.01M16 14h.01M8 17.5h.01M12 17.5h.01"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 12a7.4 7.4 0 0 0-.1-1.2l2-1.5-2-3.4-2.3 1a7.6 7.6 0 0 0-2-1.2L14.6 3H9.4l-.4 2.5a7.6 7.6 0 0 0-2 1.2l-2.3-1-2 3.4 2 1.5a7.4 7.4 0 0 0 0 2.4l-2 1.5 2 3.4 2.3-1a7.6 7.6 0 0 0 2 1.2l.4 2.5h5.2l.4-2.5a7.6 7.6 0 0 0 2-1.2l2.3 1 2-3.4-2-1.5c.06-.4.1-.8.1-1.2Z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="7" y="5" width="3.6" height="14" rx="1.4" fill="currentColor" stroke="none"/><rect x="13.4" y="5" width="3.6" height="14" rx="1.4" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.6c0-.9 1-1.4 1.7-.9l9 6.4c.7.5.7 1.5 0 2l-9 6.4c-.7.5-1.7 0-1.7-.9Z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 7H5v-4"/><path d="M5 7c2-2.2 4.4-3.2 7-3.2 4.4 0 8 3.4 8 7.8s-3.6 7.8-8 7.8c-3 0-5.5-1.5-6.9-3.8"/></symbol>
+  <symbol id="i-eraser" viewBox="0 0 24 24"><path d="m7.5 20.5 12-12a2.1 2.1 0 0 0 0-3l-2-2a2.1 2.1 0 0 0-3 0l-9 9a2.1 2.1 0 0 0 0 3l5 5Z"/><path d="M8 12.5 15.5 20"/><path d="M7.5 20.5H20"/></symbol>
+  <symbol id="i-bulb" viewBox="0 0 24 24"><path d="M9 18h6"/><path d="M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.4.9 1 .9 1.7v.4h5.2v-.4c0-.7.3-1.3.9-1.7A6 6 0 0 0 12 3Z"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 24 24"><path d="m4 20 4.2-1 10.6-10.6a2.2 2.2 0 0 0-3.1-3.1L5.1 15.8 4 20Z"/><path d="m14.5 6.5 3 3"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M8 4h8v5a4 4 0 0 1-8 0Z"/><path d="M8 5.5H5.5V7A3.5 3.5 0 0 0 9 10.5M16 5.5h2.5V7A3.5 3.5 0 0 1 15 10.5"/><path d="M12 13v3.5M8.5 20.5h7M10 20.5c0-2 .8-3 2-3s2 1 2 3"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v10"/><path d="m7.5 10 4.5 4.5 4.5-4.5"/><path d="M5 19.5h14"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V5"/><path d="m7.5 9.5 4.5-4.5 4.5 4.5"/><path d="M5 19.5h14"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V5.2c0-.7.5-1.2 1.2-1.2h2.6c.7 0 1.2.5 1.2 1.2V7"/><path d="M7 7l.8 12.2c0 .9.8 1.6 1.7 1.6h5c.9 0 1.6-.7 1.7-1.6L17 7"/><path d="M10.5 11v6M13.5 11v6"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20h16"/><path d="M7 20v-6M12 20V8M17 20v-9"/></symbol>
+  <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m14.5 6-6 6 6 6"/></symbol>
+  <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-logo" viewBox="0 0 32 32"><rect x="2" y="2" width="28" height="28" rx="8" fill="currentColor"/><g fill="#fff"><rect x="7" y="7" width="4.6" height="4.6" rx="1.2"/><rect x="13.7" y="7" width="4.6" height="4.6" rx="1.2"/><rect x="20.4" y="7" width="4.6" height="4.6" rx="1.2"/><rect x="7" y="13.7" width="4.6" height="4.6" rx="1.2"/><rect x="13.7" y="13.7" width="4.6" height="4.6" rx="1.2"/><rect x="20.4" y="13.7" width="4.6" height="4.6" rx="1.2"/><rect x="7" y="20.4" width="4.6" height="4.6" rx="1.2"/><rect x="13.7" y="20.4" width="4.6" height="4.6" rx="1.2"/><rect x="20.4" y="20.4" width="4.6" height="4.6" rx="1.2"/></g></symbol>
+</svg>
+
+<div id="fatal" class="fatal" hidden></div>
+
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <svg class="brand-logo" aria-hidden="true"><use href="#i-logo"/></svg>
+      <span class="brand-name">数独</span>
+      <span class="brand-tag">离线版</span>
+    </div>
+    <nav class="diffs" id="diffs" aria-label="难度选择"></nav>
+    <div class="top-actions">
+      <button type="button" class="btn ghost" id="dailyBtn">
+        <svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg>
+        <span>每日挑战</span>
+      </button>
+      <button type="button" class="btn primary" id="newBtn">
+        <svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>
+        <span>新游戏</span>
+      </button>
+      <button type="button" class="icon-btn" id="settingsBtn" aria-label="设置" title="设置">
+        <svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="play">
+      <div class="play-head">
+        <div class="play-title">
+          <span class="chip" id="diffChip">中等</span>
+          <span class="sub" id="modeSub">标准对局</span>
+        </div>
+        <div class="timer-wrap">
+          <svg class="icon timer-icon" aria-hidden="true"><use href="#i-clock"/></svg>
+          <span class="timer" id="timerText">00:00</span>
+          <button type="button" class="icon-btn small" id="pauseBtn" aria-label="暂停" title="暂停（空格）">
+            <svg class="icon" id="pauseIcon" aria-hidden="true"><use href="#i-pause"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="board-shell">
+        <div class="board" id="board" role="grid" aria-label="数独棋盘"></div>
+        <div class="board-cover" id="boardCover" hidden>
+          <div class="cover-card">
+            <div class="cover-icon"><svg class="icon" aria-hidden="true"><use href="#i-pause"/></svg></div>
+            <div class="cover-title" id="coverTitle">已暂停</div>
+            <div class="cover-time" id="coverTime">00:00</div>
+            <div class="cover-sub" id="coverSub">计时已停止</div>
+            <button type="button" class="btn primary" id="resumeBtn">继续游戏</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="numpad" id="numpad"></div>
+
+      <div class="tools">
+        <button type="button" class="tool" id="notesBtn" aria-pressed="false">
+          <svg class="icon" aria-hidden="true"><use href="#i-pencil"/></svg>
+          <span>笔记</span>
+          <kbd>N</kbd>
+        </button>
+        <button type="button" class="tool" id="undoBtn">
+          <svg class="icon" aria-hidden="true"><use href="#i-undo"/></svg>
+          <span>撤销</span>
+          <kbd>Ctrl+Z</kbd>
+        </button>
+        <button type="button" class="tool" id="eraseBtn">
+          <svg class="icon" aria-hidden="true"><use href="#i-eraser"/></svg>
+          <span>擦除</span>
+          <kbd>Del</kbd>
+        </button>
+        <button type="button" class="tool" id="hintBtn">
+          <svg class="icon" aria-hidden="true"><use href="#i-bulb"/></svg>
+          <span>提示</span>
+        </button>
+      </div>
+    </section>
+
+    <aside class="side">
+      <section class="card best-card">
+        <div class="card-top">
+          <span class="card-label">本难度最佳</span>
+          <button type="button" class="link" id="statsBtn">统计<svg class="icon tiny" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
+        </div>
+        <div class="best-time" id="bestTime">—:—</div>
+        <div class="best-sub" id="bestSub">完成一局且未用提示</div>
+        <div class="mini-grid">
+          <div><b id="doneCount">0</b><span>完成</span></div>
+          <div><b id="hintCount">0</b><span>本局提示</span></div>
+          <div><b id="avgTime">—:—</b><span>平均</span></div>
+        </div>
+      </section>
+
+      <section class="card daily-card">
+        <div class="card-top">
+          <span class="card-label">每日挑战</span>
+          <span class="badge" id="dailyBadge">每日</span>
+        </div>
+        <div class="daily-line" id="dailyLine">—</div>
+        <div class="daily-state" id="dailyState">加载中…</div>
+        <button type="button" class="btn soft block" id="sideDailyBtn">打开日历</button>
+      </section>
+
+      <section class="card keys-card">
+        <span class="card-label">快捷键</span>
+        <div class="keys">
+          <span><kbd>1-9</kbd>填数</span>
+          <span><kbd>方向键</kbd>移动</span>
+          <span><kbd>N</kbd>笔记</span>
+          <span><kbd>空格</kbd>暂停</span>
+        </div>
+      </section>
+    </aside>
+  </main>
+</div>
+
+<!-- 完成 -->
+<div class="modal" id="winModal" hidden>
+  <div class="modal-card win-card" role="dialog" aria-modal="true" aria-labelledby="winTitle">
+    <button type="button" class="icon-btn win-close" data-close aria-label="关闭"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+    <div class="trophy-ring"><svg class="icon" aria-hidden="true"><use href="#i-trophy"/></svg></div>
+    <h2 id="winTitle">完成了！</h2>
+    <div class="win-meta"><span id="winDiff">中等</span><i></i><span id="winTime">00:00</span></div>
+    <div class="win-tag" id="winTag">新纪录</div>
+    <div class="modal-actions">
+      <button type="button" class="btn ghost" id="winStatsBtn">查看统计</button>
+      <button type="button" class="btn primary" id="winAgainBtn">再来一局</button>
+    </div>
+  </div>
+</div>
+
+<!-- 每日挑战 -->
+<div class="modal" id="dailyModal" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="dailyTitle">
+    <div class="modal-head">
+      <div>
+        <h2 id="dailyTitle">每日挑战</h2>
+        <p>每天一题，进度保存在本机</p>
+      </div>
+      <button type="button" class="icon-btn" data-close aria-label="关闭"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+    </div>
+    <div class="cal-head">
+      <button type="button" class="icon-btn" id="calPrev" aria-label="上个月"><svg class="icon" aria-hidden="true"><use href="#i-chevron-left"/></svg></button>
+      <div class="cal-label" id="calLabel">—</div>
+      <button type="button" class="icon-btn" id="calNext" aria-label="下个月"><svg class="icon" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
+    </div>
+    <div class="cal-week"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
+    <div class="cal-grid" id="calGrid"></div>
+    <div class="cal-legend">
+      <span><i class="dot today"></i>今天</span>
+      <span><i class="dot done"></i>已完成</span>
+      <span><i class="dot playable"></i>可挑战</span>
+    </div>
+  </div>
+</div>
+
+<!-- 统计 -->
+<div class="modal" id="statsModal" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="statsTitle">
+    <div class="modal-head">
+      <div>
+        <h2 id="statsTitle">统计与备份</h2>
+        <p id="statsSummary">还没有完成的对局</p>
+      </div>
+      <button type="button" class="icon-btn" data-close aria-label="关闭"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+    </div>
+    <table class="stat-table">
+      <thead><tr><th>难度</th><th>最佳</th><th>完成</th><th>平均</th></tr></thead>
+      <tbody id="statBody"></tbody>
+    </table>
+    <h3 class="sub-title">最近记录</h3>
+    <div class="history" id="historyList"></div>
+    <div class="modal-actions split">
+      <button type="button" class="btn ghost" id="exportBtn"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>导出备份</button>
+      <button type="button" class="btn ghost" id="importBtn"><svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg>导入备份</button>
+    </div>
+  </div>
+</div>
+
+<!-- 设置 -->
+<div class="modal" id="settingsModal" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="modal-head">
+      <div>
+        <h2 id="settingsTitle">设置</h2>
+        <p>所有数据只保存在本机浏览器</p>
+      </div>
+      <button type="button" class="icon-btn" data-close aria-label="关闭"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+    </div>
+
+    <div class="setting-row">
+      <div class="setting-text">
+        <div class="setting-name">错误检查</div>
+        <div class="setting-desc">填错时立即标红；使用该功能的对局不计入最佳成绩</div>
+      </div>
+      <label class="switch"><input type="checkbox" id="setCheckErrors"><span></span></label>
+    </div>
+    <div class="setting-row">
+      <div class="setting-text">
+        <div class="setting-name">高亮相同数字</div>
+        <div class="setting-desc">选中格子时，标出同行、同列、同宫的相关格子</div>
+      </div>
+      <label class="switch"><input type="checkbox" id="setHighlight"><span></span></label>
+    </div>
+    <div class="setting-row">
+      <div class="setting-text">
+        <div class="setting-name">自动清除笔记</div>
+        <div class="setting-desc">填入数字后，自动删掉相关格子里的这个候选数</div>
+      </div>
+      <label class="switch"><input type="checkbox" id="setAutoNotes"><span></span></label>
+    </div>
+    <div class="setting-row">
+      <div class="setting-text">
+        <div class="setting-name">主题</div>
+        <div class="setting-desc">浅色、深色或跟随系统</div>
+      </div>
+      <div class="seg" id="themeSeg">
+        <button type="button" data-theme="auto">自动</button>
+        <button type="button" data-theme="light">浅色</button>
+        <button type="button" data-theme="dark">深色</button>
+      </div>
+    </div>
+
+    <div class="data-box">
+      <div class="data-title">数据</div>
+      <div class="data-actions">
+        <button type="button" class="btn ghost" id="exportBtn2"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>导出成绩</button>
+        <button type="button" class="btn ghost" id="importBtn2"><svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg>导入成绩</button>
+        <button type="button" class="btn danger" id="resetBtn"><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg>清空数据</button>
+      </div>
+      <p class="tiny-note">清理浏览器数据、换浏览器或重装系统都会丢失记录，建议偶尔导出备份。</p>
+    </div>
+    <p class="version">数独 · 离线版 v1.0</p>
+  </div>
+</div>
+
+<input type="file" id="importFile" accept=".json,application/json" hidden>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script>/* ===== sudoku engine ===== */
+/* Sudoku engine: generation, uniqueness checking, technique-based grading.
+   Pure JS, no DOM. Works in browser (window.SudokuEngine) and Node (module.exports). */
+var SudokuEngine = (function () {
+  'use strict';
+
+  var ALL = 0x1FF;
+  var ROW = [], COL = [], BOX = [], UNITS = [], PEERS = [];
+  for (var r = 0; r < 9; r++) { ROW.push([]); COL.push([]); BOX.push([]); }
+
+  function boxOf(i) { return ((i / 27) | 0) * 3 + (((i % 9) / 3) | 0); }
+  function rowOf(i) { return (i / 9) | 0; }
+  function colOf(i) { return i % 9; }
+
+  for (var i0 = 0; i0 < 81; i0++) {
+    ROW[rowOf(i0)].push(i0);
+    COL[colOf(i0)].push(i0);
+    BOX[boxOf(i0)].push(i0);
+  }
+  UNITS = ROW.concat(COL, BOX);
+
+  for (var j0 = 0; j0 < 81; j0++) {
+    var seen = Object.create(null);
+    var peers = [];
+    var group = ROW[rowOf(j0)].concat(COL[colOf(j0)], BOX[boxOf(j0)]);
+    for (var k0 = 0; k0 < group.length; k0++) {
+      var p = group[k0];
+      if (p !== j0 && !seen[p]) { seen[p] = 1; peers.push(p); }
+    }
+    PEERS.push(peers);
+  }
+
+  function popcount(x) {
+    x = x - ((x >> 1) & 0x55555555);
+    x = (x & 0x33333333) + ((x >> 2) & 0x33333333);
+    x = (x + (x >> 4)) & 0x0F0F0F0F;
+    return (x * 0x01010101) >> 24;
+  }
+
+  function shuffle(a, rng) {
+    for (var i = a.length - 1; i > 0; i--) {
+      var j = (rng() * (i + 1)) | 0;
+      var t = a[i]; a[i] = a[j]; a[j] = t;
+    }
+    return a;
+  }
+
+  function hashSeed(str) {
+    var h = 2166136261 >>> 0;
+    for (var i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  function mulberry32(a) {
+    return function () {
+      a |= 0;
+      a = (a + 0x6D2B79F5) | 0;
+      var t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function rngFrom(seed) { return mulberry32(hashSeed(String(seed))); }
+
+  function maskOfValue(v) { return 1 << (v - 1); }
+  function valueOfBit(bit) { return 31 - Math.clz32(bit) + 1; }
+
+  /* ---- solver ---- */
+
+  function countSolutions(grid, limit) {
+    limit = limit || 2;
+    var g = new Uint8Array(81);
+    for (var q = 0; q < 81; q++) g[q] = grid[q];
+    var rm = new Int32Array(9), cm = new Int32Array(9), bm = new Int32Array(9);
+    for (var i = 0; i < 81; i++) {
+      var v = g[i];
+      if (!v) continue;
+      var bit = maskOfValue(v), r = rowOf(i), c = colOf(i), b = boxOf(i);
+      if ((rm[r] | cm[c] | bm[b]) & bit) return 0;
+      rm[r] |= bit; cm[c] |= bit; bm[b] |= bit;
+    }
+
+    var count = 0;
+    function rec() {
+      var best = -1, bestMask = 0, bestN = 10;
+      for (var i = 0; i < 81; i++) {
+        if (g[i]) continue;
+        var r = rowOf(i), c = colOf(i), b = boxOf(i);
+        var m = ALL & ~(rm[r] | cm[c] | bm[b]);
+        var n = popcount(m);
+        if (n === 0) return;
+        if (n < bestN) {
+          bestN = n; best = i; bestMask = m;
+          if (n === 1) break;
+        }
+      }
+      if (best < 0) { count++; return; }
+      var br = rowOf(best), bc = colOf(best), bb = boxOf(best);
+      var m2 = bestMask;
+      while (m2) {
+        var bit = m2 & -m2; m2 ^= bit;
+        var v = valueOfBit(bit);
+        g[best] = v; rm[br] |= bit; cm[bc] |= bit; bm[bb] |= bit;
+        rec();
+        g[best] = 0; rm[br] &= ~bit; cm[bc] &= ~bit; bm[bb] &= ~bit;
+        if (count >= limit) return;
+      }
+    }
+    rec();
+    return count;
+  }
+
+  /* ---- generation ---- */
+
+  function generateSolution(rng) {
+    var g = new Uint8Array(81);
+    var rm = new Int32Array(9), cm = new Int32Array(9), bm = new Int32Array(9);
+
+    function set(i, v) {
+      var bit = maskOfValue(v);
+      g[i] = v; rm[rowOf(i)] |= bit; cm[colOf(i)] |= bit; bm[boxOf(i)] |= bit;
+    }
+    function unset(i, v) {
+      var bit = maskOfValue(v);
+      g[i] = 0; rm[rowOf(i)] &= ~bit; cm[colOf(i)] &= ~bit; bm[boxOf(i)] &= ~bit;
+    }
+
+    [0, 4, 8].forEach(function (box) {
+      var nums = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+      shuffle(nums, rng);
+      BOX[box].forEach(function (cell, k) { set(cell, nums[k]); });
+    });
+
+    function rec() {
+      var best = -1, bestN = 10, bestMask = 0;
+      for (var i = 0; i < 81; i++) {
+        if (g[i]) continue;
+        var m = ALL & ~(rm[rowOf(i)] | cm[colOf(i)] | bm[boxOf(i)]);
+        var n = popcount(m);
+        if (n === 0) return false;
+        if (n < bestN) {
+          bestN = n; best = i; bestMask = m;
+          if (n === 1) break;
+        }
+      }
+      if (best < 0) return true;
+      var vals = [];
+      for (var v = 1; v <= 9; v++) if (bestMask & maskOfValue(v)) vals.push(v);
+      shuffle(vals, rng);
+      for (var k = 0; k < vals.length; k++) {
+        set(best, vals[k]);
+        if (rec()) return true;
+        unset(best, vals[k]);
+      }
+      return false;
+    }
+    rec();
+    return g;
+  }
+
+  function digHoles(solution, targetClues, rng) {
+    var g = new Uint8Array(81);
+    for (var i = 0; i < 81; i++) g[i] = solution[i];
+    var clues = 81;
+    var order = [];
+    for (var q = 0; q < 81; q++) order.push(q);
+    shuffle(order, rng);
+
+    for (var k = 0; k < order.length && clues > targetClues; k++) {
+      var idx = order[k];
+      var v = g[idx];
+      if (!v) continue;
+      g[idx] = 0;
+      if (countSolutions(g, 2) !== 1) {
+        g[idx] = v;
+      } else {
+        clues--;
+      }
+    }
+    return { puzzle: g, clues: clues };
+  }
+
+  /* ---- logical solver / grading ---- */
+
+  function computeCandidates(g) {
+    var rm = new Int32Array(9), cm = new Int32Array(9), bm = new Int32Array(9);
+    for (var i = 0; i < 81; i++) {
+      var v = g[i];
+      if (!v) continue;
+      var bit = maskOfValue(v);
+      rm[rowOf(i)] |= bit; cm[colOf(i)] |= bit; bm[boxOf(i)] |= bit;
+    }
+    var cand = new Int32Array(81);
+    for (var j = 0; j < 81; j++) {
+      if (g[j]) { cand[j] = 0; continue; }
+      cand[j] = ALL & ~(rm[rowOf(j)] | cm[colOf(j)] | bm[boxOf(j)]);
+    }
+    return cand;
+  }
+
+  function isSolved(g) {
+    for (var i = 0; i < 81; i++) if (!g[i]) return false;
+    return true;
+  }
+
+  function placeNakedSingle(g, cand) {
+    for (var i = 0; i < 81; i++) {
+      if (g[i] || !cand[i]) continue;
+      if (popcount(cand[i]) === 1) {
+        g[i] = valueOfBit(cand[i]);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function placeHiddenSingle(g, cand) {
+    for (var u = 0; u < UNITS.length; u++) {
+      var cells = UNITS[u];
+      var used = 0, k;
+      for (k = 0; k < 9; k++) {
+        var v = g[cells[k]];
+        if (v) used |= maskOfValue(v);
+      }
+      for (var d = 1; d <= 9; d++) {
+        var bit = maskOfValue(d);
+        if (used & bit) continue;
+        var pos = -1, cnt = 0;
+        for (k = 0; k < 9; k++) {
+          var i = cells[k];
+          if (!g[i] && (cand[i] & bit)) {
+            cnt++; pos = i;
+            if (cnt > 1) break;
+          }
+        }
+        if (cnt === 1) { g[pos] = d; return true; }
+      }
+    }
+    return false;
+  }
+
+  function inSameBox(i, j) { return boxOf(i) === boxOf(j); }
+
+  function lockedCandidates(g, cand) {
+    var changed = 0, b, d, k, i, bit, list;
+
+    // pointing: in a box, candidates of d all share a row/col
+    for (b = 0; b < 9; b++) {
+      var bcell = BOX[b];
+      for (d = 1; d <= 9; d++) {
+        bit = maskOfValue(d); list = [];
+        for (k = 0; k < 9; k++) {
+          i = bcell[k];
+          if (!g[i] && (cand[i] & bit)) list.push(i);
+        }
+        if (list.length < 2) continue;
+        var sameR = true, sameC = true;
+        for (k = 1; k < list.length; k++) {
+          if (rowOf(list[k]) !== rowOf(list[0])) sameR = false;
+          if (colOf(list[k]) !== colOf(list[0])) sameC = false;
+        }
+        if (sameR && !sameC) {
+          var row = rowOf(list[0]);
+          for (k = 0; k < 9; k++) {
+            i = row * 9 + k;
+            if (!g[i] && boxOf(i) !== b && (cand[i] & bit)) { cand[i] &= ~bit; changed++; }
+          }
+        } else if (sameC && !sameR) {
+          var col = colOf(list[0]);
+          for (k = 0; k < 9; k++) {
+            i = k * 9 + col;
+            if (!g[i] && boxOf(i) !== b && (cand[i] & bit)) { cand[i] &= ~bit; changed++; }
+          }
+        }
+      }
+    }
+
+    // claiming: in a row/col, candidates of d all share one box
+    for (var u = 0; u < 18; u++) {
+      var cells = UNITS[u];
+      var isRow = u < 9;
+      for (d = 1; d <= 9; d++) {
+        bit = maskOfValue(d); list = [];
+        for (k = 0; k < 9; k++) {
+          i = cells[k];
+          if (!g[i] && (cand[i] & bit)) list.push(i);
+        }
+        if (list.length < 2) continue;
+        var sameBox = true;
+        for (k = 1; k < list.length; k++) {
+          if (!inSameBox(list[k], list[0])) { sameBox = false; break; }
+        }
+        if (!sameBox) continue;
+        var bx = boxOf(list[0]);
+        for (k = 0; k < 9; k++) {
+          i = BOX[bx][k];
+          if (!g[i] && (isRow ? rowOf(i) !== rowOf(list[0]) : colOf(i) !== colOf(list[0])) && (cand[i] & bit)) {
+            cand[i] &= ~bit; changed++;
+          }
+        }
+      }
+    }
+    return changed;
+  }
+
+  function nakedPairs(g, cand) {
+    var changed = 0;
+    for (var u = 0; u < UNITS.length; u++) {
+      var cells = UNITS[u];
+      for (var a = 0; a < 9; a++) {
+        var ia = cells[a];
+        if (g[ia] || popcount(cand[ia]) !== 2) continue;
+        for (var b = a + 1; b < 9; b++) {
+          var ib = cells[b];
+          if (g[ib] || cand[ib] !== cand[ia]) continue;
+          var mask = cand[ia];
+          for (var k = 0; k < 9; k++) {
+            var i = cells[k];
+            if (i === ia || i === ib || g[i]) continue;
+            if (cand[i] & mask) { cand[i] &= ~mask; changed++; }
+          }
+        }
+      }
+    }
+    return changed;
+  }
+
+  function xWing(g, cand) {
+    var changed = 0;
+    for (var d = 1; d <= 9; d++) {
+      var bit = maskOfValue(d), r, c, k;
+      var rowCols = [];
+      for (r = 0; r < 9; r++) {
+        var cols = [];
+        for (c = 0; c < 9; c++) {
+          var i = r * 9 + c;
+          if (!g[i] && (cand[i] & bit)) cols.push(c);
+        }
+        rowCols.push(cols);
+      }
+      for (var r1 = 0; r1 < 9; r1++) {
+        if (rowCols[r1].length !== 2) continue;
+        for (var r2 = r1 + 1; r2 < 9; r2++) {
+          if (rowCols[r2].length !== 2) continue;
+          if (rowCols[r1][0] !== rowCols[r2][0] || rowCols[r1][1] !== rowCols[r2][1]) continue;
+          for (var rr = 0; rr < 9; rr++) {
+            if (rr === r1 || rr === r2) continue;
+            for (k = 0; k < 2; k++) {
+              var cell = rr * 9 + rowCols[r1][k];
+              if (!g[cell] && (cand[cell] & bit)) { cand[cell] &= ~bit; changed++; }
+            }
+          }
+        }
+      }
+
+      var colRows = [];
+      for (c = 0; c < 9; c++) {
+        var rows = [];
+        for (r = 0; r < 9; r++) {
+          var idx = r * 9 + c;
+          if (!g[idx] && (cand[idx] & bit)) rows.push(r);
+        }
+        colRows.push(rows);
+      }
+      for (var c1 = 0; c1 < 9; c1++) {
+        if (colRows[c1].length !== 2) continue;
+        for (var c2 = c1 + 1; c2 < 9; c2++) {
+          if (colRows[c2].length !== 2) continue;
+          if (colRows[c1][0] !== colRows[c2][0] || colRows[c1][1] !== colRows[c2][1]) continue;
+          for (var cc = 0; cc < 9; cc++) {
+            if (cc === c1 || cc === c2) continue;
+            for (k = 0; k < 2; k++) {
+              var cell2 = colRows[c1][k] * 9 + cc;
+              if (!g[cell2] && (cand[cell2] & bit)) { cand[cell2] &= ~bit; changed++; }
+            }
+          }
+        }
+      }
+    }
+    return changed;
+  }
+
+  function solveLogical(puzzle) {
+    var g = new Uint8Array(81);
+    for (var i = 0; i < 81; i++) g[i] = puzzle[i];
+    var tier = 0, cand = computeCandidates(g), guard = 0;
+
+    while (guard++ < 800) {
+      if (isSolved(g)) return { solved: true, tier: Math.max(tier, 1), grid: g };
+      if (placeNakedSingle(g, cand) || placeHiddenSingle(g, cand)) {
+        if (tier < 1) tier = 1;
+        cand = computeCandidates(g);
+        continue;
+      }
+      if (lockedCandidates(g, cand)) { if (tier < 2) tier = 2; continue; }
+      if (nakedPairs(g, cand)) { if (tier < 3) tier = 3; continue; }
+      if (xWing(g, cand)) { if (tier < 4) tier = 4; continue; }
+      return { solved: false, tier: 5, grid: g };
+    }
+    return { solved: false, tier: 5, grid: g };
+  }
+
+  function grade(puzzle) {
+    var r = solveLogical(puzzle);
+    return { solved: r.solved, tier: r.tier };
+  }
+
+  /* ---- difficulty ---- */
+
+  var DIFFS = {
+    easy:    { key: 'easy',    label: '简单', target: 40, minClues: 36, maxClues: 46, tierMin: 1, tierMax: 2 },
+    medium:  { key: 'medium',  label: '中等', target: 34, minClues: 30, maxClues: 38, tierMin: 1, tierMax: 3 },
+    hard:    { key: 'hard',    label: '困难', target: 30, minClues: 27, maxClues: 33, tierMin: 2, tierMax: 4 },
+    expert:  { key: 'expert',  label: '专家', target: 27, minClues: 24, maxClues: 29, tierMin: 3, tierMax: 4 },
+    master:  { key: 'master',  label: '大师', target: 24, minClues: 22, maxClues: 26, tierMin: 5, tierMax: 5 },
+    extreme: { key: 'extreme', label: '极限', target: 22, minClues: 21, maxClues: 24, tierMin: 5, tierMax: 5 }
+  };
+
+  function attemptScore(res, diff) {
+    var s = Math.abs(res.clues - diff.target) * 10;
+    if (res.tier < diff.tierMin) s += (diff.tierMin - res.tier) * 100;
+    if (res.tier > diff.tierMax) s += (res.tier - diff.tierMax) * 100;
+    return s;
+  }
+
+  function generate(diffKey, seed) {
+    var diff = DIFFS[diffKey] || DIFFS.medium;
+    var rng = rngFrom(seed);
+    var best = null, started = Date.now();
+
+    for (var attempt = 0; attempt < 80; attempt++) {
+      var solution = generateSolution(rng);
+      var dug = digHoles(solution, diff.target, rng);
+      var gr = grade(dug.puzzle);
+      var res = {
+        puzzle: dug.puzzle,
+        solution: solution,
+        clues: dug.clues,
+        tier: gr.tier,
+        solvedByLogic: gr.solved,
+        difficulty: diff.key,
+        seed: String(seed)
+      };
+      if (!best || attemptScore(res, diff) < attemptScore(best, diff)) best = res;
+
+      var inRange = res.clues >= diff.minClues && res.clues <= diff.maxClues;
+      var tierOk = res.tier >= diff.tierMin && res.tier <= diff.tierMax;
+      if (inRange && tierOk) return res;
+      if (Date.now() - started > 1400) break;
+    }
+    return best;
+  }
+
+  return {
+    DIFFS: DIFFS,
+    ROW: ROW, COL: COL, BOX: BOX, UNITS: UNITS, PEERS: PEERS,
+    rngFrom: rngFrom,
+    countSolutions: countSolutions,
+    generateSolution: generateSolution,
+    grade: grade,
+    solveLogical: solveLogical,
+    candidates: computeCandidates,
+    generate: generate,
+    rowOf: rowOf, colOf: colOf, boxOf: boxOf,
+    popcount: popcount,
+    valueOfBit: valueOfBit
+  };
+})();
+
+if (typeof module !== 'undefined' && module.exports) module.exports = SudokuEngine;
+if (typeof window !== 'undefined') window.SudokuEngine = SudokuEngine;
+
+
+/* ===== ui ===== */
+(function () {
+  'use strict';
+
+  var E = window.SudokuEngine;
+  var STORE_KEY = 'sudoku.offline.v1';
+  var GAME_KEY = 'sudoku.offline.game.v1';
+
+  /* ---------------- helpers ---------------- */
+  function $(sel, root) { return (root || document).querySelector(sel); }
+  function pad2(n) { return n < 10 ? '0' + n : '' + n; }
+  function fmtTime(ms) {
+    ms = Math.max(0, Math.floor((ms || 0) / 1000));
+    var h = Math.floor(ms / 3600), m = Math.floor((ms % 3600) / 60), s = ms % 60;
+    return h ? h + ':' + pad2(m) + ':' + pad2(s) : pad2(m) + ':' + pad2(s);
+  }
+  function dateKey(d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
+  function fmtDate(ts) { var d = new Date(ts); return (d.getMonth() + 1) + '月' + d.getDate() + '日'; }
+  function fmtClock(ts) { var d = new Date(ts); return pad2(d.getHours()) + ':' + pad2(d.getMinutes()); }
+  function dayLabel(key) { var p = key.split('-'); return (+p[1]) + '月' + (+p[2]) + '日'; }
+
+  function defaultStore() {
+    return {
+      version: 1,
+      settings: { checkErrors: false, highlight: true, autoNotes: true, theme: 'auto' },
+      best: {}, done: {}, totalMs: {}, history: [], daily: {}, lastDiff: 'medium', seenIntro: false
+    };
+  }
+
+  function mergeStore(obj) {
+    var s = defaultStore();
+    if (!obj || typeof obj !== 'object') return s;
+    if (obj.settings && typeof obj.settings === 'object') {
+      for (var k in s.settings) {
+        if (typeof obj.settings[k] === typeof s.settings[k]) s.settings[k] = obj.settings[k];
+      }
+    }
+    ['best', 'done', 'totalMs', 'daily'].forEach(function (key) {
+      if (obj[key] && typeof obj[key] === 'object' && !Array.isArray(obj[key])) s[key] = obj[key];
+    });
+    if (Array.isArray(obj.history)) s.history = obj.history.slice(0, 80);
+    if (typeof obj.lastDiff === 'string' && E.DIFFS[obj.lastDiff]) s.lastDiff = obj.lastDiff;
+    if (obj.seenIntro === true) s.seenIntro = true;
+    return s;
+  }
+
+  var storageOK = true;
+  try {
+    localStorage.setItem('__sd_probe', '1');
+    localStorage.removeItem('__sd_probe');
+  } catch (e) { storageOK = false; }
+
+  function loadStore() {
+    if (!storageOK) return defaultStore();
+    try {
+      var raw = localStorage.getItem(STORE_KEY);
+      if (!raw) return defaultStore();
+      return mergeStore(JSON.parse(raw));
+    } catch (e) { return defaultStore(); }
+  }
+  function saveStore() {
+    if (!storageOK) return;
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(store)); }
+    catch (e) { storageOK = false; showFatal('本地存储写入失败，成绩可能无法保存。'); }
+  }
+
+  var store = loadStore();
+  var game = null;
+  var selected = -1;
+  var notesMode = false;
+  var undoStack = [];
+  var activeModal = null;
+  var pauseByModal = false;
+  var calY = 0, calM = 0;
+  var toastTimer = null;
+  var saveTimer = null;
+  var lastTick = Date.now();
+
+  var board = $('#board');
+  var playEl = $('.play');
+  var cells = [];
+  var valEls = [];
+  var noteEls = [];
+  var PEERSET = [];
+  var DIFF_KEYS = Object.keys(E.DIFFS);
+
+  for (var i = 0; i < 81; i++) {
+    var row = new Uint8Array(81);
+    E.PEERS[i].forEach(function (p) { row[p] = 1; });
+    PEERSET.push(row);
+  }
+
+  function showFatal(msg) {
+    var el = $('#fatal');
+    el.textContent = msg;
+    el.hidden = false;
+  }
+
+  function toast(msg, ms) {
+    var el = $('#toast');
+    el.textContent = msg;
+    el.hidden = false;
+    el.style.animation = 'none';
+    void el.offsetHeight;
+    el.style.animation = '';
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.hidden = true; }, ms || 2200);
+  }
+
+  /* ---------------- theme ---------------- */
+  var darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+  function applyTheme() {
+    var t = store.settings.theme;
+    var dark = t === 'dark' || (t === 'auto' && darkQuery.matches);
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  }
+  if (darkQuery.addEventListener) darkQuery.addEventListener('change', function () { if (store.settings.theme === 'auto') applyTheme(); });
+
+  /* ---------------- build static UI ---------------- */
+  function buildDiffs() {
+    var wrap = $('#diffs');
+    wrap.innerHTML = '';
+    DIFF_KEYS.forEach(function (key) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'diff-tab';
+      b.dataset.diff = key;
+      b.textContent = E.DIFFS[key].label;
+      b.addEventListener('click', function () {
+        confirmNew(function () { startGame(key, 'normal'); });
+      });
+      wrap.appendChild(b);
+    });
+  }
+
+  function setActiveDiff(key) {
+    Array.prototype.forEach.call($('#diffs').children, function (b) {
+      b.classList.toggle('active', b.dataset.diff === key);
+    });
+  }
+
+  function buildBoard() {
+    board.innerHTML = '';
+    cells = []; valEls = []; noteEls = [];
+    for (var idx = 0; idx < 81; idx++) {
+      var cell = document.createElement('div');
+      cell.className = 'cell';
+      cell.dataset.i = idx;
+      cell.dataset.r = E.rowOf(idx);
+      cell.dataset.c = E.colOf(idx);
+      cell.setAttribute('role', 'gridcell');
+
+      var val = document.createElement('div');
+      val.className = 'val';
+
+      var notes = document.createElement('div');
+      notes.className = 'notes';
+      var spans = [];
+      for (var n = 0; n < 9; n++) {
+        var s = document.createElement('span');
+        notes.appendChild(s);
+        spans.push(s);
+      }
+
+      cell.appendChild(val);
+      cell.appendChild(notes);
+      board.appendChild(cell);
+      cells.push(cell);
+      valEls.push(val);
+      noteEls.push(spans);
+    }
+    board.addEventListener('click', function (e) {
+      var cell = e.target.closest ? e.target.closest('.cell') : null;
+      if (!cell || !game || !game.running || game.finished) return;
+      selected = +cell.dataset.i;
+      renderBoard();
+    });
+
+    if (window.ResizeObserver) {
+      var ro = new ResizeObserver(function () {
+        var w = board.clientWidth;
+        if (w > 0) playEl.style.setProperty('--cell', ((w - 4) / 9) + 'px');
+      });
+      ro.observe(board);
+    }
+  }
+
+  function buildNumpad() {
+    var wrap = $('#numpad');
+    wrap.innerHTML = '';
+    for (var d = 1; d <= 9; d++) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'num';
+      b.dataset.d = d;
+      b.innerHTML = '<span class="d">' + d + '</span><span class="n"></span>';
+      b.addEventListener('click', function () { inputDigit(+this.dataset.d); });
+      wrap.appendChild(b);
+    }
+  }
+
+  /* ---------------- game lifecycle ---------------- */
+  function hasProgress() {
+    if (!game) return false;
+    for (var i = 0; i < 81; i++) {
+      if (!game.puzzle[i] && (game.values[i] || game.notes[i])) return true;
+    }
+    return elapsedMs() > 5000;
+  }
+
+  function confirmNew(cb) {
+    if (!game || game.finished || !hasProgress()) { cb(); return; }
+    if (window.confirm('当前对局还未完成，开始新游戏会丢失进度。继续吗？')) cb();
+  }
+
+  function startGame(diffKey, mode, dateStr, seed) {
+    if (!E.DIFFS[diffKey]) diffKey = 'medium';
+    pauseByModal = false;
+    var res;
+    try {
+      res = E.generate(diffKey, seed || (Date.now().toString(36) + '-' + Math.random().toString(36).slice(2)));
+    } catch (err) {
+      toast('题目生成失败，请重试');
+      return;
+    }
+    game = {
+      puzzle: Array.from(res.puzzle),
+      solution: Array.from(res.solution),
+      values: Array.from(res.puzzle),
+      notes: new Array(81).fill(0),
+      difficulty: res.difficulty,
+      mode: mode || 'normal',
+      dateStr: dateStr || '',
+      elapsed: 0,
+      running: false,
+      startedAt: 0,
+      assisted: !!store.settings.checkErrors,
+      hints: 0,
+      finished: false
+    };
+    selected = -1;
+    notesMode = false;
+    undoStack = [];
+    updateNotesBtn();
+    store.lastDiff = diffKey;
+    saveStore();
+    setActiveDiff(diffKey);
+    hideCover();
+    resumeTimer();
+    renderAll();
+    updateSide();
+    saveGameNow();
+  }
+
+  function elapsedMs() {
+    if (!game) return 0;
+    return game.elapsed + (game.running ? Date.now() - game.startedAt : 0);
+  }
+
+  function resumeTimer() {
+    if (!game || game.finished) return;
+    game.startedAt = Date.now();
+    game.running = true;
+    lastTick = Date.now();
+    hideCover();
+    updateTimerText();
+    updatePauseVisual();
+    saveGameNow();
+  }
+
+  function pauseGame(kind) {
+    if (!game || !game.running) return;
+    game.elapsed = elapsedMs();
+    game.running = false;
+    game.startedAt = 0;
+    updateTimerText();
+    updatePauseVisual();
+    showCover(kind || 'paused');
+    saveGameNow();
+  }
+
+  function togglePause() {
+    if (!game || game.finished) return;
+    if (game.running) pauseGame('paused'); else resumeTimer();
+  }
+
+  function updateTimerText() {
+    $('#timerText').textContent = game ? fmtTime(elapsedMs()) : '00:00';
+  }
+
+  function updatePauseVisual() {
+    var running = !!(game && game.running && !game.finished);
+    $('#pauseIcon').querySelector('use').setAttribute('href', running ? '#i-pause' : '#i-play');
+    $('#timerText').classList.toggle('paused', !running);
+    $('#pauseBtn').setAttribute('aria-label', running ? '暂停' : '继续');
+    $('#pauseBtn').title = running ? '暂停（空格）' : '继续（空格）';
+  }
+
+  function showCover(kind) {
+    var title = '已暂停', sub = '计时已停止';
+    if (kind === 'auto') sub = '切换到其他窗口时自动暂停';
+    else if (kind === 'sleep') sub = '检测到系统休眠，计时已暂停';
+    else if (kind === 'modal') sub = '菜单打开时暂停计时';
+    else if (kind === 'restore') { title = '继续上次对局'; sub = '进度已恢复，计时尚未开始'; }
+    $('#coverTitle').textContent = title;
+    $('#coverTime').textContent = fmtTime(elapsedMs());
+    $('#coverSub').textContent = sub;
+    $('#boardCover').hidden = false;
+  }
+  function hideCover() { $('#boardCover').hidden = true; }
+
+  /* ---------------- persistence ---------------- */
+  function serializeGame() {
+    return {
+      v: 1,
+      puzzle: game.puzzle.slice(),
+      solution: game.solution.slice(),
+      values: game.values.slice(),
+      notes: game.notes.slice(),
+      difficulty: game.difficulty,
+      mode: game.mode,
+      dateStr: game.dateStr,
+      elapsed: elapsedMs(),
+      assisted: !!game.assisted,
+      hints: game.hints || 0,
+      finished: !!game.finished,
+      savedAt: Date.now()
+    };
+  }
+
+  function saveGameNow() {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    if (!storageOK || !game) return;
+    try {
+      if (game.finished) localStorage.removeItem(GAME_KEY);
+      else localStorage.setItem(GAME_KEY, JSON.stringify(serializeGame()));
+    } catch (e) { /* ignore quota errors */ }
+  }
+  function scheduleSave() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveGameNow, 180);
+  }
+
+  function restoreOrNew() {
+    var restored = false;
+    if (storageOK) {
+      try {
+        var raw = localStorage.getItem(GAME_KEY);
+        if (raw) {
+          var p = JSON.parse(raw);
+          if (p && p.v === 1 && Array.isArray(p.puzzle) && p.puzzle.length === 81 &&
+              Array.isArray(p.solution) && p.solution.length === 81 &&
+              Array.isArray(p.values) && p.values.length === 81 &&
+              Array.isArray(p.notes) && p.notes.length === 81 &&
+              !p.finished && E.DIFFS[p.difficulty] &&
+              Date.now() - (p.savedAt || 0) < 30 * 86400000) {
+            game = {
+              puzzle: p.puzzle, solution: p.solution, values: p.values, notes: p.notes,
+              difficulty: p.difficulty, mode: p.mode === 'daily' ? 'daily' : 'normal',
+              dateStr: p.dateStr || '', elapsed: p.elapsed || 0,
+              running: false, startedAt: 0, assisted: !!p.assisted,
+              hints: p.hints || 0, finished: false
+            };
+            selected = -1;
+            notesMode = false;
+            undoStack = [];
+            updateNotesBtn();
+            setActiveDiff(game.difficulty);
+            renderAll();
+            updateSide();
+            updateTimerText();
+            updatePauseVisual();
+            showCover('restore');
+            toast('已恢复上次未完成的对局');
+            restored = true;
+          }
+        }
+      } catch (e) { /* ignore */ }
+    }
+    if (!restored) startGame(store.lastDiff || 'medium', 'normal');
+  }
+
+  /* ---------------- rendering ---------------- */
+  function computeConflicts() {
+    var bad = new Uint8Array(81);
+    for (var u = 0; u < E.UNITS.length; u++) {
+      var unit = E.UNITS[u];
+      var byVal = {};
+      for (var k = 0; k < 9; k++) {
+        var idx = unit[k], v = game.values[idx];
+        if (!v) continue;
+        (byVal[v] || (byVal[v] = [])).push(idx);
+      }
+      for (var key in byVal) {
+        if (byVal[key].length > 1) {
+          byVal[key].forEach(function (i2) { bad[i2] = 1; });
+        }
+      }
+    }
+    return bad;
+  }
+
+  function renderBoard() {
+    if (!game) return;
+    var conflict = computeConflicts();
+    var settings = store.settings;
+    var selVal = selected >= 0 ? game.values[selected] : 0;
+    var peerRow = selected >= 0 ? PEERSET[selected] : null;
+
+    for (var i = 0; i < 81; i++) {
+      var el = cells[i];
+      var v = game.values[i];
+      var cls = 'cell';
+      if (game.puzzle[i]) cls += ' given';
+      if (i === selected) cls += ' sel';
+      else if (settings.highlight && peerRow && peerRow[i]) cls += ' peer';
+      if (selVal && v === selVal && i !== selected) cls += ' same';
+      if (conflict[i]) cls += ' conflict';
+      if (settings.checkErrors && v && !game.puzzle[i] && v !== game.solution[i]) cls += ' wrong';
+      el.className = cls;
+
+      valEls[i].textContent = v ? String(v) : '';
+      var spans = noteEls[i];
+      var mask = v ? 0 : game.notes[i];
+      for (var n = 0; n < 9; n++) {
+        spans[n].textContent = mask & (1 << n) ? String(n + 1) : '';
+      }
+      el.setAttribute('aria-label',
+        '第' + (E.rowOf(i) + 1) + '行第' + (E.colOf(i) + 1) + '列' +
+        (v ? '，' + v : '，空') + (game.puzzle[i] ? '，题目数字' : ''));
+    }
+  }
+
+  function renderNumpad() {
+    if (!game) return;
+    var counts = new Array(10).fill(0);
+    for (var i = 0; i < 81; i++) if (game.values[i]) counts[game.values[i]]++;
+    Array.prototype.forEach.call($('#numpad').children, function (btn) {
+      var d = +btn.dataset.d;
+      var left = 9 - counts[d];
+      btn.querySelector('.n').textContent = left > 0 ? left : '✓';
+      btn.disabled = left <= 0 && !notesMode;
+      btn.classList.toggle('done', left <= 0);
+    });
+  }
+
+  function renderMeta() {
+    if (!game) return;
+    var diff = E.DIFFS[game.difficulty];
+    if (game.mode === 'daily') {
+      $('#diffChip').textContent = '每日挑战';
+      $('#modeSub').textContent = diff.label + ' · ' + dayLabel(game.dateStr);
+    } else {
+      $('#diffChip').textContent = diff.label;
+      $('#modeSub').textContent = '标准对局';
+    }
+  }
+
+  function renderAll() {
+    renderBoard();
+    renderNumpad();
+    renderMeta();
+    updateTimerText();
+    updatePauseVisual();
+    updateUndoBtn();
+  }
+
+  function updateUndoBtn() {
+    $('#undoBtn').disabled = undoStack.length === 0;
+  }
+
+  function updateNotesBtn() {
+    var b = $('#notesBtn');
+    b.classList.toggle('active', notesMode);
+    b.setAttribute('aria-pressed', notesMode ? 'true' : 'false');
+  }
+
+  function flashCell(i) {
+    var el = cells[i];
+    if (!el) return;
+    el.classList.remove('pop');
+    void el.offsetWidth;
+    el.classList.add('pop');
+    setTimeout(function () { el.classList.remove('pop'); }, 360);
+  }
+
+  /* ---------------- side panel ---------------- */
+  function updateSide() {
+    if (!game) return;
+    var key = game.difficulty;
+    var best = store.best[key];
+    var bestEl = $('#bestTime');
+    if (best) {
+      bestEl.textContent = fmtTime(best.ms);
+      bestEl.classList.remove('empty');
+    } else {
+      bestEl.textContent = '暂无';
+      bestEl.classList.add('empty');
+    }
+    $('#bestSub').textContent = best ? (fmtDate(best.date) + ' · 无提示完成') : '完成一局且未用提示';
+    $('#doneCount').textContent = store.done[key] || 0;
+    $('#hintCount').textContent = game.hints || 0;
+    var done = store.done[key] || 0;
+    $('#avgTime').textContent = done ? fmtTime((store.totalMs[key] || 0) / done) : '—';
+
+    var today = dateKey(new Date());
+    var rec = store.daily[today];
+    $('#dailyLine').textContent = dayLabel(today) + ' · 中等';
+    var state;
+    if (rec) state = '已完成 · ' + fmtTime(rec.ms) + (rec.assisted ? '（含提示）' : '');
+    else if (game.mode === 'daily' && game.dateStr === today && !game.finished) state = '进行中…';
+    else state = '今日还未完成';
+    $('#dailyState').textContent = state;
+    $('#dailyBadge').textContent = rec ? '已完成' : '每日';
+  }
+
+  /* ---------------- moves ---------------- */
+  function pushUndo() {
+    undoStack.push({
+      values: game.values.slice(),
+      notes: game.notes.slice(),
+      selected: selected
+    });
+    if (undoStack.length > 150) undoStack.shift();
+  }
+
+  function afterMove(idx, flash) {
+    scheduleSave();
+    renderAll();
+    if (flash) flashCell(idx);
+    updateSide();
+    checkWin();
+  }
+
+  function inputDigit(d) {
+    if (!game || game.finished || !game.running || selected < 0) return;
+    var i = selected;
+    if (game.puzzle[i]) return;
+
+    if (notesMode) {
+      if (game.values[i]) return;
+      pushUndo();
+      game.notes[i] ^= (1 << (d - 1));
+      afterMove(i, false);
+      return;
+    }
+
+    pushUndo();
+    if (game.values[i] === d) {
+      game.values[i] = 0;
+    } else {
+      game.values[i] = d;
+      game.notes[i] = 0;
+      if (store.settings.autoNotes) {
+        var bit = 1 << (d - 1);
+        E.PEERS[i].forEach(function (p) { game.notes[p] &= ~bit; });
+      }
+    }
+    afterMove(i, true);
+  }
+
+  function eraseCell() {
+    if (!game || game.finished || !game.running || selected < 0) return;
+    var i = selected;
+    if (game.puzzle[i]) return;
+    if (!game.values[i] && !game.notes[i]) return;
+    pushUndo();
+    game.values[i] = 0;
+    game.notes[i] = 0;
+    afterMove(i, false);
+  }
+
+  function undo() {
+    if (!game || game.finished || !game.running) return;
+    var snap = undoStack.pop();
+    if (!snap) return;
+    game.values = snap.values;
+    game.notes = snap.notes;
+    selected = snap.selected;
+    renderAll();
+    scheduleSave();
+  }
+
+  function useHint() {
+    if (!game || game.finished || !game.running) return;
+    var cand = E.candidates(Uint8Array.from(game.values));
+    var target = -1;
+    for (var i = 0; i < 81; i++) {
+      if (!game.values[i] && E.popcount(cand[i]) === 1) { target = i; break; }
+    }
+    if (target < 0) {
+      var empties = [];
+      for (var j = 0; j < 81; j++) if (!game.values[j]) empties.push(j);
+      if (!empties.length) return;
+      target = empties[(Math.random() * empties.length) | 0];
+    }
+    pushUndo();
+    game.values[target] = game.solution[target];
+    game.notes[target] = 0;
+    if (store.settings.autoNotes) {
+      var bit = 1 << (game.solution[target] - 1);
+      E.PEERS[target].forEach(function (p) { game.notes[p] &= ~bit; });
+    }
+    game.hints = (game.hints || 0) + 1;
+    game.assisted = true;
+    selected = target;
+    afterMove(target, true);
+    toast('已填入第 ' + (E.rowOf(target) + 1) + ' 行第 ' + (E.colOf(target) + 1) + ' 列');
+  }
+
+  function checkWin() {
+    if (!game || game.finished) return;
+    for (var i = 0; i < 81; i++) {
+      if (game.values[i] !== game.solution[i]) return;
+    }
+    finishGame();
+  }
+
+  function finishGame() {
+    var ms = elapsedMs();
+    game.elapsed = ms;
+    game.running = false;
+    game.startedAt = 0;
+    game.finished = true;
+    updateTimerText();
+    updatePauseVisual();
+
+    var diff = game.difficulty;
+    var isBest = false, isBestDaily = false;
+
+    if (game.mode === 'daily' && game.dateStr) {
+      var rec = store.daily[game.dateStr];
+      var better = !rec || (!game.assisted && (rec.assisted || ms < rec.ms));
+      if (better) {
+        store.daily[game.dateStr] = { ms: ms, assisted: !!game.assisted, ts: Date.now() };
+        isBestDaily = !game.assisted;
+      }
+    } else {
+      if (!game.assisted) {
+        var prev = store.best[diff];
+        if (!prev || ms < prev.ms) {
+          store.best[diff] = { ms: ms, date: Date.now() };
+          isBest = true;
+        }
+      }
+      store.done[diff] = (store.done[diff] || 0) + 1;
+      store.totalMs[diff] = (store.totalMs[diff] || 0) + ms;
+    }
+
+    store.history.unshift({
+      diff: diff, ms: ms, date: Date.now(),
+      assisted: !!game.assisted, mode: game.mode
+    });
+    if (store.history.length > 80) store.history.length = 80;
+
+    saveStore();
+    try { localStorage.removeItem(GAME_KEY); } catch (e) { /* ignore */ }
+    updateSide();
+    showWin(isBest, isBestDaily);
+  }
+
+  function showWin(isBest, isBestDaily) {
+    var diff = E.DIFFS[game.difficulty];
+    $('#winTitle').textContent = game.mode === 'daily' ? '每日挑战完成！' : '完成了！';
+    $('#winDiff').textContent = diff.label + (game.mode === 'daily' ? ' · 每日' : '');
+    $('#winTime').textContent = fmtTime(game.elapsed);
+    var tag = $('#winTag');
+    tag.className = 'win-tag';
+    if (game.assisted) {
+      tag.textContent = game.mode === 'daily' ? '使用了提示 · 不计入每日最佳' : '使用了提示 · 本局不计入最佳成绩';
+      tag.className = 'win-tag plain';
+    } else if (game.mode === 'daily') {
+      var drec = store.daily[game.dateStr];
+      tag.textContent = isBestDaily ? '今日最佳！' : (drec ? '今日最佳 ' + fmtTime(drec.ms) : '已完成');
+    } else if (isBest) {
+      tag.textContent = '新纪录！';
+    } else {
+      var best = store.best[game.difficulty];
+      tag.textContent = best ? '本难度最佳 ' + fmtTime(best.ms) : '已完成';
+    }
+    openModal('winModal');
+  }
+
+  /* ---------------- modal ---------------- */
+  function openModal(id) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    if (game && game.running && !game.finished) {
+      pauseByModal = true;
+      pauseGame('modal');
+    }
+    if (activeModal && activeModal !== el) activeModal.hidden = true;
+    el.hidden = false;
+    activeModal = el;
+    document.body.classList.add('modal-open');
+  }
+  function closeModal() {
+    if (activeModal) {
+      activeModal.hidden = true;
+      activeModal = null;
+      document.body.classList.remove('modal-open');
+      if (pauseByModal) {
+        pauseByModal = false;
+        if (game && !game.finished && !game.running) resumeTimer();
+      }
+    }
+  }
+
+  /* ---------------- daily challenge ---------------- */
+  function openDaily() {
+    var now = new Date();
+    calY = now.getFullYear();
+    calM = now.getMonth();
+    renderCalendar();
+    openModal('dailyModal');
+  }
+
+  function renderCalendar() {
+    var now = new Date();
+    var today = dateKey(now);
+    var first = new Date(calY, calM, 1);
+    var offset = (first.getDay() + 6) % 7;
+    var total = new Date(calY, calM + 1, 0).getDate();
+    var grid = $('#calGrid');
+    grid.innerHTML = '';
+
+    for (var b = 0; b < offset; b++) {
+      var skip = document.createElement('div');
+      skip.className = 'cal-day empty';
+      grid.appendChild(skip);
+    }
+
+    for (var d = 1; d <= total; d++) {
+      var key = calY + '-' + pad2(calM + 1) + '-' + pad2(d);
+      var future = key > today;
+      var rec = store.daily[key];
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cal-day';
+      btn.dataset.date = key;
+      btn.innerHTML = '<span>' + d + '</span>';
+      if (key === today) btn.classList.add('today');
+      if (future) btn.classList.add('future');
+      if (rec) {
+        btn.classList.add('done');
+        var t = document.createElement('span');
+        t.className = 't';
+        t.textContent = fmtTime(rec.ms);
+        btn.appendChild(t);
+        btn.title = dayLabel(key) + ' 已完成 · ' + fmtTime(rec.ms) + (rec.assisted ? '（含提示）' : '');
+      }
+      if (future) btn.disabled = true;
+      btn.addEventListener('click', (function (dateStr, record) {
+        return function () {
+          if (dateStr > today) return;
+          if (record && !window.confirm('这一天已完成（' + fmtTime(record.ms) + '），再玩一次不会覆盖更好的成绩。继续吗？')) return;
+          confirmNew(function () {
+            closeModal();
+            startGame('medium', 'daily', dateStr, 'daily:' + dateStr);
+          });
+        };
+      })(key, rec));
+      grid.appendChild(btn);
+    }
+
+    $('#calLabel').textContent = calY + '年' + (calM + 1) + '月';
+    var cur = new Date(now.getFullYear(), now.getMonth(), 1);
+    var min = new Date(2025, 0, 1);
+    var view = new Date(calY, calM, 1);
+    $('#calPrev').disabled = view <= min;
+    $('#calNext').disabled = view >= cur;
+  }
+
+  function shiftMonth(delta) {
+    var d = new Date(calY, calM + delta, 1);
+    var now = new Date();
+    var cur = new Date(now.getFullYear(), now.getMonth(), 1);
+    var min = new Date(2025, 0, 1);
+    if (d > cur) d = cur;
+    if (d < min) d = min;
+    calY = d.getFullYear();
+    calM = d.getMonth();
+    renderCalendar();
+  }
+
+  function dailyStreak() {
+    var d = new Date();
+    if (!store.daily[dateKey(d)]) d.setDate(d.getDate() - 1);
+    var n = 0;
+    while (store.daily[dateKey(d)]) {
+      n++;
+      d.setDate(d.getDate() - 1);
+      if (n > 3650) break;
+    }
+    return n;
+  }
+
+  /* ---------------- stats ---------------- */
+  function openStats() {
+    var total = 0, totalMsSum = 0;
+    DIFF_KEYS.forEach(function (k) {
+      total += store.done[k] || 0;
+      totalMsSum += store.totalMs[k] || 0;
+    });
+    var dailyCount = Object.keys(store.daily).length;
+    var streak = dailyStreak();
+    $('#statsSummary').textContent = total
+      ? '共完成 ' + total + ' 局 · 每日挑战 ' + dailyCount + ' 天' + (streak > 1 ? ' · 连续 ' + streak + ' 天' : '') + ' · 平均 ' + fmtTime(totalMsSum / total)
+      : '还没有完成的对局';
+
+    var body = $('#statBody');
+    body.innerHTML = '';
+    DIFF_KEYS.forEach(function (k) {
+      var done = store.done[k] || 0;
+      var best = store.best[k];
+      var tr = document.createElement('tr');
+      tr.innerHTML = '<td>' + E.DIFFS[k].label + '</td><td>' +
+        (best ? fmtTime(best.ms) : '—') + '</td><td>' + done + '</td><td>' +
+        (done ? fmtTime((store.totalMs[k] || 0) / done) : '—') + '</td>';
+      body.appendChild(tr);
+    });
+
+    var list = $('#historyList');
+    list.innerHTML = '';
+    if (!store.history.length) {
+      list.innerHTML = '<div class="history-empty">还没有完成的记录</div>';
+    } else {
+      store.history.slice(0, 12).forEach(function (h) {
+        var row = document.createElement('div');
+        row.className = 'history-row';
+        var left = document.createElement('span');
+        left.textContent = fmtDate(h.date) + ' ' + fmtClock(h.date) + ' · ' + (E.DIFFS[h.diff] ? E.DIFFS[h.diff].label : h.diff) + (h.mode === 'daily' ? ' · 每日' : '');
+        var right = document.createElement('span');
+        right.innerHTML = '<b>' + fmtTime(h.ms) + '</b>' + (h.assisted ? '<span class="tag-mini">含提示</span>' : '');
+        row.appendChild(left);
+        row.appendChild(right);
+        list.appendChild(row);
+      });
+    }
+    openModal('statsModal');
+  }
+
+  /* ---------------- settings / data ---------------- */
+  function syncSettingsUI() {
+    $('#setCheckErrors').checked = !!store.settings.checkErrors;
+    $('#setHighlight').checked = !!store.settings.highlight;
+    $('#setAutoNotes').checked = !!store.settings.autoNotes;
+    Array.prototype.forEach.call($('#themeSeg').children, function (b) {
+      b.classList.toggle('active', b.dataset.theme === store.settings.theme);
+    });
+  }
+
+  function openSettings() {
+    syncSettingsUI();
+    openModal('settingsModal');
+  }
+
+  function exportData() {
+    var payload = JSON.parse(JSON.stringify(store));
+    payload.exportedAt = new Date().toISOString();
+    payload.app = 'sudoku-offline';
+    var blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = '数独备份-' + dateKey(new Date()) + '.json';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 3000);
+    toast('已导出备份文件');
+  }
+
+  function importData(file) {
+    var reader = new FileReader();
+    reader.onload = function () {
+      try {
+        var obj = JSON.parse(String(reader.result));
+        if (!obj || typeof obj !== 'object' || typeof obj.best !== 'object' || obj.best === null) {
+          throw new Error('bad');
+        }
+        if (!window.confirm('导入会覆盖当前所有成绩与设置，确定继续吗？')) return;
+        store = mergeStore(obj);
+        saveStore();
+        applyTheme();
+        syncSettingsUI();
+        updateSide();
+        renderAll();
+        closeModal();
+        toast('备份已导入');
+      } catch (e) {
+        toast('备份文件无法识别');
+      }
+    };
+    reader.readAsText(file);
+  }
+
+  function resetAll() {
+    if (!window.confirm('确定清空所有成绩、每日进度和设置吗？此操作无法撤销。')) return;
+    try {
+      localStorage.removeItem(GAME_KEY);
+      localStorage.removeItem(STORE_KEY);
+    } catch (e) { /* ignore */ }
+    location.reload();
+  }
+
+  /* ---------------- bind events ---------------- */
+  function bindEvents() {
+    $('#newBtn').addEventListener('click', function () {
+      confirmNew(function () {
+        startGame(game && game.mode === 'normal' ? game.difficulty : (store.lastDiff || 'medium'), 'normal');
+      });
+    });
+
+    $('#pauseBtn').addEventListener('click', togglePause);
+    $('#resumeBtn').addEventListener('click', function () { resumeTimer(); });
+
+    $('#notesBtn').addEventListener('click', function () {
+      notesMode = !notesMode;
+      updateNotesBtn();
+      renderNumpad();
+    });
+    $('#undoBtn').addEventListener('click', undo);
+    $('#eraseBtn').addEventListener('click', eraseCell);
+    $('#hintBtn').addEventListener('click', useHint);
+
+    $('#dailyBtn').addEventListener('click', openDaily);
+    $('#sideDailyBtn').addEventListener('click', openDaily);
+    $('#statsBtn').addEventListener('click', openStats);
+    $('#settingsBtn').addEventListener('click', openSettings);
+    $('#winStatsBtn').addEventListener('click', function () { closeModal(); openStats(); });
+    $('#winAgainBtn').addEventListener('click', function () {
+      closeModal();
+      var diff = game && game.mode === 'normal' ? game.difficulty : 'medium';
+      startGame(diff, 'normal');
+    });
+
+    $('#calPrev').addEventListener('click', function () { shiftMonth(-1); });
+    $('#calNext').addEventListener('click', function () { shiftMonth(1); });
+
+    Array.prototype.forEach.call(document.querySelectorAll('[data-close]'), function (b) {
+      b.addEventListener('click', closeModal);
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('.modal'), function (m) {
+      m.addEventListener('click', function (e) {
+        if (e.target === m) closeModal();
+      });
+    });
+
+    $('#setCheckErrors').addEventListener('change', function () {
+      var on = this.checked;
+      store.settings.checkErrors = on;
+      saveStore();
+      if (on && game && !game.finished) {
+        if (!game.assisted) toast('已开启错误检查，本局不计入最佳成绩');
+        game.assisted = true;
+        renderBoard();
+        updateSide();
+      }
+    });
+    $('#setHighlight').addEventListener('change', function () {
+      store.settings.highlight = this.checked;
+      saveStore();
+      renderBoard();
+    });
+    $('#setAutoNotes').addEventListener('change', function () {
+      store.settings.autoNotes = this.checked;
+      saveStore();
+    });
+    Array.prototype.forEach.call($('#themeSeg').children, function (b) {
+      b.addEventListener('click', function () {
+        store.settings.theme = b.dataset.theme;
+        saveStore();
+        applyTheme();
+        syncSettingsUI();
+      });
+    });
+
+    $('#exportBtn').addEventListener('click', exportData);
+    $('#exportBtn2').addEventListener('click', exportData);
+    $('#importBtn').addEventListener('click', function () { $('#importFile').click(); });
+    $('#importBtn2').addEventListener('click', function () { $('#importFile').click(); });
+    $('#importFile').addEventListener('change', function () {
+      if (this.files && this.files[0]) importData(this.files[0]);
+      this.value = '';
+    });
+    $('#resetBtn').addEventListener('click', resetAll);
+
+    document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden && game && game.running) pauseGame('auto');
+    });
+    window.addEventListener('beforeunload', saveGameNow);
+    window.addEventListener('pagehide', saveGameNow);
+  }
+
+  function onKeyDown(e) {
+    if (e.key === 'Escape') { closeModal(); return; }
+    if (activeModal) return;
+
+    var tag = (e.target && e.target.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      undo();
+      return;
+    }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!game || game.finished) return;
+
+    if (e.key >= '1' && e.key <= '9') {
+      e.preventDefault();
+      if (!game.running) return;
+      inputDigit(+e.key);
+      return;
+    }
+    if (e.key === 'Backspace' || e.key === 'Delete' || e.key === '0') {
+      e.preventDefault();
+      if (!game.running) return;
+      eraseCell();
+      return;
+    }
+    if (e.key === 'n' || e.key === 'N') {
+      e.preventDefault();
+      notesMode = !notesMode;
+      updateNotesBtn();
+      renderNumpad();
+      return;
+    }
+    if (e.key === ' ') {
+      if (tag === 'button') return;
+      e.preventDefault();
+      togglePause();
+      return;
+    }
+    if (e.key.indexOf('Arrow') === 0) {
+      e.preventDefault();
+      if (!game.running) return;
+      moveSelection(e.key);
+    }
+  }
+
+  function moveSelection(key) {
+    if (!game) return;
+    if (selected < 0) { selected = 0; renderBoard(); return; }
+    var r = E.rowOf(selected), c = E.colOf(selected);
+    if (key === 'ArrowUp') r = (r + 8) % 9;
+    else if (key === 'ArrowDown') r = (r + 1) % 9;
+    else if (key === 'ArrowLeft') c = (c + 8) % 9;
+    else if (key === 'ArrowRight') c = (c + 1) % 9;
+    selected = r * 9 + c;
+    renderBoard();
+  }
+
+  /* ---------------- timer loop ---------------- */
+  function tick() {
+    var now = Date.now();
+    if (game && game.running && !game.finished) {
+      var gap = now - lastTick;
+      if (gap > 5000) {
+        game.elapsed = Math.max(0, game.elapsed + (now - game.startedAt) - gap);
+        game.running = false;
+        game.startedAt = 0;
+        updateTimerText();
+        updatePauseVisual();
+        showCover('sleep');
+        saveGameNow();
+        toast('检测到系统休眠或卡顿，计时已暂停');
+      } else {
+        updateTimerText();
+      }
+    }
+    lastTick = now;
+  }
+
+  /* ---------------- init ---------------- */
+  applyTheme();
+  buildDiffs();
+  buildBoard();
+  buildNumpad();
+  bindEvents();
+  restoreOrNew();
+  setInterval(tick, 250);
+
+  if (!storageOK) {
+    showFatal('当前浏览器禁止本地存储，成绩无法保存。请检查隐私/站点设置。');
+  }
+  if (!store.seenIntro) {
+    store.seenIntro = true;
+    saveStore();
+    var iosLike = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    if (!iosLike) {
+      setTimeout(function () { toast('点击格子，按 1–9 或点下方数字键填数'); }, 1100);
+    }
+  }
+})();
+</script>
+<script>
+/* PWA glue: service worker, persistent storage, iOS install hint. */
+(function () {
+  'use strict';
+
+  var ua = navigator.userAgent || '';
+  var isIOS = /iPad|iPhone|iPod/.test(ua) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var standalone = window.navigator.standalone === true ||
+    (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+
+  if (navigator.storage && navigator.storage.persist) {
+    var asked = false;
+    document.addEventListener('pointerdown', function () {
+      if (asked) return;
+      asked = true;
+      navigator.storage.persist().catch(function () {});
+    }, { once: true, passive: true });
+  }
+
+  if ('serviceWorker' in navigator && window.isSecureContext) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('./sw.js').catch(function () {});
+    });
+  }
+
+  if (isIOS && !standalone && window.isSecureContext) {
+    var dismissed = false;
+    try { dismissed = localStorage.getItem('sd.installHintDismissed') === '1'; } catch (e) { /* ignore */ }
+    if (dismissed) return;
+
+    var el = document.createElement('div');
+    el.className = 'install-hint';
+    el.setAttribute('role', 'note');
+    el.innerHTML =
+      '<div class="install-icon" aria-hidden="true">' +
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
+      '<path d="M12 4v9"/><path d="m8 10 4 4 4-4"/><path d="M5 17v2a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2"/></svg></div>' +
+      '<div class="install-copy"><b>装到主屏幕，离线也能玩</b><span>点 Safari 的分享按钮，选择「添加到主屏幕」</span></div>' +
+      '<button type="button" class="install-close" aria-label="关闭">×</button>';
+
+    document.body.appendChild(el);
+    setTimeout(function () { el.classList.add('show'); }, 1600);
+
+    el.querySelector('.install-close').addEventListener('click', function () {
+      el.classList.remove('show');
+      try { localStorage.setItem('sd.installHintDismissed', '1'); } catch (e) { /* ignore */ }
+      setTimeout(function () {
+        if (el.parentNode) el.parentNode.removeChild(el);
+      }, 250);
+    });
+  }
+})();
+
+</script>
+</body>
+</html>
