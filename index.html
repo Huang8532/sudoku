@@ -818,8 +818,8 @@ html[data-theme="dark"] .cal-week { color: var(--muted); }
     <section class="play">
       <div class="play-head">
         <div class="play-title">
-          <span class="chip" id="diffChip">中等</span>
-          <span class="sub" id="modeSub">标准对局</span>
+          <span class="chip" id="diffChip">入门</span>
+          <span class="sub" id="modeSub" aria-live="polite"></span>
         </div>
         <div class="timer-wrap">
           <svg class="icon timer-icon" aria-hidden="true"><use href="#i-clock"/></svg>
@@ -912,7 +912,7 @@ html[data-theme="dark"] .cal-week { color: var(--muted); }
     <button type="button" class="icon-btn win-close" data-close aria-label="关闭"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
     <div class="trophy-ring"><svg class="icon" aria-hidden="true"><use href="#i-trophy"/></svg></div>
     <h2 id="winTitle">完成了！</h2>
-    <div class="win-meta"><span id="winDiff">中等</span><i></i><span id="winTime">00:00</span></div>
+    <div class="win-meta"><span id="winDiff"></span><i></i><span id="winTime">00:00</span></div>
     <div class="win-tag" id="winTag">新纪录</div>
     <div class="modal-actions">
       <button type="button" class="btn ghost" id="winStatsBtn">查看统计</button>
@@ -1193,7 +1193,25 @@ var SudokuEngine = (function () {
     return g;
   }
 
-  function digHoles(solution, targetClues, rng) {
+  // A forced deletion can always be undone in reverse order. This gives
+  // the three gentler levels a unique solution and a path using only their rule.
+  function canRecover(g, idx, v, rule) {
+    if (!rule) return countSolutions(g, 2) === 1;
+    var units = [ROW[rowOf(idx)], COL[colOf(idx)], BOX[boxOf(idx)]];
+    if (rule === 'last') {
+      return units.some(function (unit) {
+        return unit.every(function (i) { return i === idx || g[i] !== 0; });
+      });
+    }
+    var candidates = computeCandidates(g);
+    var bit = maskOfValue(v);
+    if (candidates[idx] === bit) return true;
+    return rule === 'singles' && units.some(function (unit) {
+      return unit.every(function (i) { return i === idx || !(candidates[i] & bit); });
+    });
+  }
+
+  function digHoles(solution, diff, rng) {
     var g = new Uint8Array(81);
     for (var i = 0; i < 81; i++) g[i] = solution[i];
     var clues = 81;
@@ -1201,12 +1219,12 @@ var SudokuEngine = (function () {
     for (var q = 0; q < 81; q++) order.push(q);
     shuffle(order, rng);
 
-    for (var k = 0; k < order.length && clues > targetClues; k++) {
+    for (var k = 0; k < order.length && clues > diff.target; k++) {
       var idx = order[k];
       var v = g[idx];
       if (!v) continue;
       g[idx] = 0;
-      if (countSolutions(g, 2) !== 1) {
+      if (!canRecover(g, idx, v, diff.rule)) {
         g[idx] = v;
       } else {
         clues--;
@@ -1443,8 +1461,9 @@ var SudokuEngine = (function () {
   /* ---- difficulty ---- */
 
   var DIFFS = {
-    easy:    { key: 'easy',    label: '简单', target: 40, minClues: 36, maxClues: 46, tierMin: 1, tierMax: 2 },
-    medium:  { key: 'medium',  label: '中等', target: 34, minClues: 30, maxClues: 38, tierMin: 1, tierMax: 3 },
+    beginner: { key: 'beginner', label: '入门', target: 63, minClues: 63, maxClues: 66, tierMin: 1, tierMax: 1, rule: 'last' },
+    easy:    { key: 'easy',    label: '简单', target: 51, minClues: 51, maxClues: 53, tierMin: 1, tierMax: 1, rule: 'naked' },
+    medium:  { key: 'medium',  label: '中等', target: 41, minClues: 41, maxClues: 43, tierMin: 1, tierMax: 1, rule: 'singles' },
     hard:    { key: 'hard',    label: '困难', target: 30, minClues: 27, maxClues: 33, tierMin: 2, tierMax: 4 },
     expert:  { key: 'expert',  label: '专家', target: 27, minClues: 24, maxClues: 29, tierMin: 3, tierMax: 4 },
     master:  { key: 'master',  label: '大师', target: 24, minClues: 22, maxClues: 26, tierMin: 5, tierMax: 5 },
@@ -1459,13 +1478,17 @@ var SudokuEngine = (function () {
   }
 
   function generate(diffKey, seed) {
-    var diff = DIFFS[diffKey] || DIFFS.medium;
+    var diff = DIFFS[diffKey] || DIFFS.beginner;
+    // Replaying a daily puzzle from before the update should reproduce it.
+    if (diff.key === 'medium' && /^daily:\d{4}-\d{2}-\d{2}$/.test(seed) && seed < 'daily:2026-12-14') {
+      diff = { key: 'medium', target: 34, minClues: 30, maxClues: 38, tierMin: 1, tierMax: 3 };
+    }
     var rng = rngFrom(seed);
     var best = null, started = Date.now();
 
     for (var attempt = 0; attempt < 80; attempt++) {
       var solution = generateSolution(rng);
-      var dug = digHoles(solution, diff.target, rng);
+      var dug = digHoles(solution, diff, rng);
       var gr = grade(dug.puzzle);
       var res = {
         puzzle: dug.puzzle,
@@ -1511,6 +1534,7 @@ if (typeof window !== 'undefined') window.SudokuEngine = SudokuEngine;
   'use strict';
 
   var E = window.SudokuEngine;
+  var DEFAULT_DIFF = 'beginner';
   var STORE_KEY = 'sudoku.offline.v1';
   var GAME_KEY = 'sudoku.offline.game.v1';
 
@@ -1531,7 +1555,7 @@ if (typeof window !== 'undefined') window.SudokuEngine = SudokuEngine;
     return {
       version: 1,
       settings: { checkErrors: false, highlight: true, autoNotes: true, theme: 'auto' },
-      best: {}, done: {}, totalMs: {}, history: [], daily: {}, lastDiff: 'medium', seenIntro: false
+      best: {}, done: {}, totalMs: {}, history: [], daily: {}, lastDiff: DEFAULT_DIFF, seenIntro: false
     };
   }
 
@@ -1722,7 +1746,7 @@ if (typeof window !== 'undefined') window.SudokuEngine = SudokuEngine;
   }
 
   function startGame(diffKey, mode, dateStr, seed) {
-    if (!E.DIFFS[diffKey]) diffKey = 'medium';
+    if (!E.DIFFS[diffKey]) diffKey = DEFAULT_DIFF;
     pauseByModal = false;
     var res;
     try {
@@ -1750,7 +1774,7 @@ if (typeof window !== 'undefined') window.SudokuEngine = SudokuEngine;
     notesMode = false;
     undoStack = [];
     updateNotesBtn();
-    store.lastDiff = diffKey;
+    if (game.mode === 'normal') store.lastDiff = diffKey;
     saveStore();
     setActiveDiff(diffKey);
     hideCover();
@@ -1886,7 +1910,7 @@ if (typeof window !== 'undefined') window.SudokuEngine = SudokuEngine;
         }
       } catch (e) { /* ignore */ }
     }
-    if (!restored) startGame(store.lastDiff || 'medium', 'normal');
+    if (!restored) startGame(store.lastDiff, 'normal');
   }
 
   /* ---------------- rendering ---------------- */
@@ -1953,6 +1977,22 @@ if (typeof window !== 'undefined') window.SudokuEngine = SudokuEngine;
     });
   }
 
+  function beginnerGuide() {
+    for (var u = 0; u < E.UNITS.length; u++) {
+      var unit = E.UNITS[u], blanks = 0;
+      for (var k = 0; k < 9 && blanks < 2; k++) {
+        if (!game.values[unit[k]]) blanks++;
+      }
+      if (blanks !== 1) continue;
+      if (u < 9) return '第 ' + (u + 1) + ' 行只差一格';
+      if (u < 18) return '第 ' + (u - 8) + ' 列只差一格';
+      var boxes = ['左上', '上方中间', '右上', '左侧中间', '正中', '右侧中间', '左下', '下方中间', '右下'];
+      return boxes[u - 18] + '宫只差一格';
+    }
+    return game.values.every(function (v, i) { return v === game.solution[i]; })
+      ? '已完成' : '检查标红的数字';
+  }
+
   function renderMeta() {
     if (!game) return;
     var diff = E.DIFFS[game.difficulty];
@@ -1961,7 +2001,7 @@ if (typeof window !== 'undefined') window.SudokuEngine = SudokuEngine;
       $('#modeSub').textContent = diff.label + ' · ' + dayLabel(game.dateStr);
     } else {
       $('#diffChip').textContent = diff.label;
-      $('#modeSub').textContent = '标准对局';
+      $('#modeSub').textContent = game.difficulty === 'beginner' ? beginnerGuide() : '标准对局';
     }
   }
 
@@ -2417,7 +2457,7 @@ if (typeof window !== 'undefined') window.SudokuEngine = SudokuEngine;
   function bindEvents() {
     $('#newBtn').addEventListener('click', function () {
       confirmNew(function () {
-        startGame(game && game.mode === 'normal' ? game.difficulty : (store.lastDiff || 'medium'), 'normal');
+        startGame(store.lastDiff, 'normal');
       });
     });
 
@@ -2440,8 +2480,7 @@ if (typeof window !== 'undefined') window.SudokuEngine = SudokuEngine;
     $('#winStatsBtn').addEventListener('click', function () { closeModal(); openStats(); });
     $('#winAgainBtn').addEventListener('click', function () {
       closeModal();
-      var diff = game && game.mode === 'normal' ? game.difficulty : 'medium';
-      startGame(diff, 'normal');
+      startGame(store.lastDiff, 'normal');
     });
 
     $('#calPrev').addEventListener('click', function () { shiftMonth(-1); });
